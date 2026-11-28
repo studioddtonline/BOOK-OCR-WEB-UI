@@ -77,8 +77,16 @@ export function loadConfig(): AppConfig {
   if (publicUrl.pathname !== "/web" && publicUrl.pathname !== "/web/") throw new Error("server.publicBaseUrl must end in /web");
   if (result.server.cookieSecure && publicUrl.protocol !== "https:") throw new Error("Secure cookies require an HTTPS publicBaseUrl");
   if (result.search.defaultLimit > result.search.maxLimit) throw new Error("search.defaultLimit must not exceed search.maxLimit");
+  if (!isAbsolute(result.database.path) || !isAbsolute(result.auth.databasePath)) throw new Error("Database paths must be absolute");
+  if (resolve(result.database.path) === resolve(result.auth.databasePath)) throw new Error("OCR DB and auth DB must be separate files");
   if (enabled && (!result.japaneseSearch.indexPath || !result.japaneseSearch.extensionPath)) {
     throw new Error("Japanese search requires indexPath and extensionPath");
+  }
+  if (enabled && (!isAbsolute(result.japaneseSearch.indexPath!) || !isAbsolute(result.japaneseSearch.extensionPath!))) {
+    throw new Error("Japanese search paths must be absolute");
+  }
+  if (enabled && (resolve(result.japaneseSearch.indexPath!) === resolve(result.database.path) || resolve(result.japaneseSearch.indexPath!) === resolve(result.auth.databasePath))) {
+    throw new Error("Japanese search index must be separate from OCR and auth databases");
   }
   return result;
 }
