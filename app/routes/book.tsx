@@ -19,11 +19,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const id = bookId(params.id);
   const book = getBook(runtime.database, id);
   if (!book) throw new Response("書誌レコードが見つかりません", { status: 404 });
-  const pages = runtime.database.prepare(\`
+  const pages = runtime.database.prepare(`
     SELECT p.id,p.source_image_id,p.page_no,p.note,s.file_path,s.file_name
     FROM pages p JOIN source_images s ON s.id=p.source_image_id
     WHERE p.book_id=? ORDER BY p.page_no,p.id
-  \`).all(id) as Array<{ id: number; source_image_id: number; page_no: number | null; note: string | null; file_path: string | null; file_name: string | null }>;
+  `).all(id) as Array<{ id: number; source_image_id: number; page_no: number | null; note: string | null; file_path: string | null; file_name: string | null }>;
   return { book, version: hashVersion(versionValues(book)), pages, saved: new URL(request.url).searchParams.get("saved") === "1" };
 }
 
