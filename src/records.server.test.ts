@@ -60,6 +60,39 @@ test("record edit rejects stale form versions without overwriting", () => {
   } finally { db.close(); }
 });
 
+test("page conflicts roll back OCR text and shared edit history", () => {
+  const db = fixture();
+  try {
+    const record = getRecord(db, 1)!;
+    const form = new FormData();
+    form.set("ocrText", "corrected OCR");
+    form.set("reviewed", "1");
+    form.set("ocrVersion", hashVersion([record.ocrText, record.reviewed]));
+    form.set("page_1_version", hashVersion([1, 1, null]));
+    form.set("page_1_bookId", "1");
+    form.set("page_1_pageNo", "2");
+    form.set("page_1_note", "checked");
+    db.prepare("UPDATE pages SET note='concurrent change' WHERE id=1").run();
+    assert.throws(() => updateRecord(db, 1, form), /別の操作で更新/);
+    assert.equal(getRecord(db, 1)?.ocrText, "old OCR");
+    assert.equal(getRecord(db, 1)?.pages[0]?.note, "concurrent change");
+    assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_ocr_edit_history'").get(), undefined);
+  } finally { db.close(); }
+});
+
+test("OCR text size limits are enforced before any write", () => {
+  const db = fixture();
+  try {
+    const record = getRecord(db, 1)!;
+    const form = new FormData();
+    form.set("ocrText", "x".repeat(20_001));
+    form.set("reviewed", "0");
+    form.set("ocrVersion", hashVersion([record.ocrText, record.reviewed]));
+    assert.throws(() => updateRecord(db, 1, form), /入力値が不正/);
+    assert.equal(getRecord(db, 1)?.ocrText, "old OCR");
+  } finally { db.close(); }
+});
+
 test("book edit validates and updates existing bibliographic metadata", () => {
   const db = fixture();
   try {
