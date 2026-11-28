@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { AppConfig } from "./config.js";
 import { openOcrDatabase } from "./db.js";
 
-function createSchema(path: string, omitUpdateTrigger = false): void {
+function testConfig(path: string): AppConfig {\n  return {\n    server: { host: "127.0.0.1", port: 3100, publicBaseUrl: "https://example.test/web", cookieSecure: true },\n    database: { path, busyTimeoutMs: 500 },\n    auth: { databasePath: "/tmp/ocr-web-auth.sqlite", sessionTtlSeconds: 43200 },\n    search: { defaultLimit: 20, maxLimit: 50, snippetLength: 160 },\n    japaneseSearch: { enabled: false, busyTimeoutMs: 500, maxLimit: 20, maxPendingRequests: 4 },\n  };\n}\n\nfunction createSchema(path: string, omitUpdateTrigger = false): void {
   const db = new DatabaseSync(path);
   try {
     db.exec(`
@@ -53,7 +53,7 @@ test("OCR database validates the external-content trigram FTS contract without m
   const dir = mkdtempSync(join(tmpdir(), "ocr-web-db-"));
   const path = join(dir, "ocr.sqlite");
   createSchema(path);
-  const db = openOcrDatabase({ database: { path, busyTimeoutMs: 500 } } as AppConfig);
+  const db = openOcrDatabase(testConfig(path));
   try {
     assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 0);
     assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='source_images_au'").get());
