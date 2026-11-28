@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { inTransaction } from "./db.js";
 
+export const MAX_OCR_TEXT_CODE_UNITS = 20_000;
+export const MAX_OCR_TEXT_BYTES = 64 * 1024;
+
 export interface RecordDetail {
   id: number; label: string | null; fileName: string | null; ocrText: string | null; reviewed: number;
   pages: Array<{ id: number; bookId: number | null; pageNo: number | null; note: string | null; bookTitle: string | null }>;
@@ -44,20 +47,66 @@ function field(form: FormData, key: string, max: number): string {
   return value;
 }
 
+function ensureMcpHistorySchema(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS mcp_ocr_edit_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source_image_id INTEGER NOT NULL,
+      changed_at TEXT NOT NULL,
+      old_text TEXT NOT NULL,
+      new_text TEXT NOT NULL,
+      old_bytes INTEGER NOT NULL DEFAULT 0 CHECK (old_bytes >= 0),
+      new_bytes INTEGER NOT NULL DEFAULT 0 CHECK (new_bytes >= 0)
+    ) STRICT;
+  `);
+  const columns = new Set((db.prepare("PRAGMA table_info(mcp_ocr_edit_history)").all() as Array<{ name: string }>).map((row) => row.name));
+  let needsBackfill = false;
+  if (!columns.has("old_bytes")) {
+    db.exec("ALTER TABLE mcp_ocr_edit_history ADD COLUMN old_bytes INTEGER NOT NULL DEFAULT 0 CHECK (old_bytes >= 0)");
+    needsBackfill = true;
+  }
+  if (!columns.has("new_bytes")) {
+    db.exec("ALTER TABLE mcp_ocr_edit_history ADD COLUMN new_bytes INTEGER NOT NULL DEFAULT 0 CHECK (new_bytes >= 0)");
+    needsBackfill = true;
+  }
+  if (needsBackfill) {
+    db.exec(`
+      UPDATE mcp_ocr_edit_history
+      SET old_bytes=length(CAST(old_text AS BLOB)),
+          new_bytes=length(CAST(new_text AS BLOB))
+    `);
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_mcp_ocr_edit_history_source_image_id ON mcp_ocr_edit_history(source_image_id, id)");
+}
+
 export function updateRecord(db: DatabaseSync, id: number, form: FormData): void {
-  const text = field(form, "ocrText", 2_000_000);
+  const text = field(form, "ocrText", MAX_OCR_TEXT_CODE_UNITS);
+  if (Buffer.byteLength(text, "utf8") > MAX_OCR_TEXT_BYTES) throw new Error("OCR本文がサイズ上限（64 KiB）を超えています");
   const reviewedRaw = field(form, "reviewed", 1);
   if (reviewedRaw !== "0" && reviewedRaw !== "1") throw new Error("レビュー状態が不正です");
   const pages = db.prepare("SELECT id,book_id,page_no,note FROM pages WHERE source_image_id=?").all(id) as
     Array<{ id: number; book_id: number | null; page_no: number | null; note: string | null }>;
   inTransaction(db, () => {
-    const current = db.prepare("SELECT ocr_text,reviewed FROM source_images WHERE id=?").get(id) as { ocr_text: string | null; reviewed: number } | undefined;
+    const current = db.prepare("SELECT ocr_text,reviewed FROM source_images WHERE id=?").get(id) as
+      { ocr_text: string | null; reviewed: number } | undefined;
     if (!current) throw new Error("対象レコードが見つかりません");
     if (hashVersion([current.ocr_text, current.reviewed]) !== field(form, "ocrVersion", 64)) throw new Error("OCR本文が別の操作で更新されています。再読み込みしてください");
-    const result = current.ocr_text === text
-      ? db.prepare("UPDATE source_images SET reviewed=? WHERE id=?").run(Number(reviewedRaw), id)
-      : db.prepare("UPDATE source_images SET ocr_text=?,reviewed=? WHERE id=?").run(text, Number(reviewedRaw), id);
-    if (Number(result.changes) !== 1) throw new Error("OCR本文を更新できませんでした");
+    const changedText = current.ocr_text !== text;
+    if (changedText) {
+      ensureMcpHistorySchema(db);
+      const result = db.prepare("UPDATE source_images SET ocr_text=?,reviewed=? WHERE id=?").run(text, Number(reviewedRaw), id);
+      if (Number(result.changes) !== 1) throw new Error("OCR本文を更新できませんでした");
+      const changedAt = new Date().toISOString();
+      const oldText = current.ocr_text ?? "";
+      db.prepare(`
+        INSERT INTO mcp_ocr_edit_history
+          (source_image_id,changed_at,old_text,new_text,old_bytes,new_bytes)
+        VALUES (?,?,?,?,?,?)
+      `).run(id, changedAt, oldText, text, Buffer.byteLength(oldText, "utf8"), Buffer.byteLength(text, "utf8"));
+    } else {
+      const result = db.prepare("UPDATE source_images SET reviewed=? WHERE id=?").run(Number(reviewedRaw), id);
+      if (Number(result.changes) !== 1) throw new Error("レビュー状態を更新できませんでした");
+    }
     for (const page of pages) {
       const prefix = "page_" + page.id + "_";
       const version = hashVersion([page.book_id, page.page_no, page.note]);
