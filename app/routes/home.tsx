@@ -19,7 +19,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const standard = standardResult.status === "fulfilled" ? standardResult.value : null;
   const japanese = japaneseResult.status === "fulfilled" ? japaneseResult.value : null;
   const standardError = standardResult.status === "rejected" ? "通常検索を実行できませんでした。" : null;
-  const japaneseError = japaneseResult.status === "rejected" ? "日本語検索を利用できません（設定・index・Worker の状態を確認してください）。" : null;
+  const japaneseError = japaneseResult.status === "rejected" && !runtime.japaneseUnavailable ? "日本語検索を利用できません（設定・index・Worker の状態を確認してください）。" : null;
   return { query, standard, japanese, standardError, japaneseError, japaneseEnabled: runtime.config.japaneseSearch.enabled, japaneseUnavailable: runtime.japaneseUnavailable };
 }
 
