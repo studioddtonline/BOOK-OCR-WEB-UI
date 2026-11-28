@@ -58,7 +58,8 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             </section>
             <section>
               <h2>日本語検索</h2>
-              {!japaneseEnabled ? <p className="meta">日本語検索は無効です。設定ファイルで有効化できます。</p> : null}\n              {japaneseUnavailable ? <p className="error" role="status">日本語検索を初期化できませんでした。通常検索は引き続き利用できます。</p> : null}
+              {!japaneseEnabled ? <p className="meta">日本語検索は無効です。設定ファイルで有効化できます。</p> : null}
+              {japaneseUnavailable ? <p className="error" role="status">日本語検索を初期化できませんでした。通常検索は引き続き利用できます。</p> : null}
               {japaneseError ? <p className="error" role="status">{japaneseError}</p> : null}
               {japanese ? <p className="meta">{japanese.returned} 件 · index: {japanese.index.indexedAt || "不明"}</p> : null}
               {japanese?.results.map((hit) => (
