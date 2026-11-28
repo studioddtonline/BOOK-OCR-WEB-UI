@@ -6,7 +6,7 @@ BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーか�
 
 - Node.js 24 / 26、TypeScript
 - React / React Router Framework Mode（SSR）
-- Node.js 標準の \`node:sqlite\`
+- Node.js 標準の `node:sqlite`
 - [OCR-SEARCH](https://github.com/studioddtonline/OCR-SEARCH) をサーバー側で利用
 - 認証 DB は OCR DB と分離し、Web UI 専用とする
 
@@ -16,14 +16,14 @@ BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーか�
 
 ## 初回セットアップ
 
-1. \`npm install\` で依存関係を導入し、lockfile を生成します。
-2. \`config/config.example.json\` を \`config/config.json\` にコピーし、OCR DB と日本語検索 index のパスを設定します。
-3. \`npm run token:dev -- create --name owner\` でログイントークンを発行します。
-4. \`npm run dev\` で開発サーバーを起動します。
+1. `npm install` で依存関係を導入し、lockfile を生成します。
+2. `config/config.example.json` を `config/config.json` にコピーし、OCR DB と日本語検索 index のパスを設定します。
+3. `npm run token:dev -- create --name owner` でログイントークンを発行します。
+4. `npm run dev` で開発サーバーを起動します。
 
-lockfile を生成した後の通常のクリーンインストールでは \`npm ci\` を使用できます。本番では \`npm run build\` の後に \`npm start\` を使用します。
+lockfile を生成した後の通常のクリーンインストールでは `npm ci` を使用できます。本番では `npm run build` の後に `npm start` を使用します。
 
-トークンの一覧・失効は \`npm run token:dev -- list\`、\`npm run token:dev -- revoke --name owner\` です。発行時に表示されるトークンは一度しか表示されません。
+トークンの一覧・失効は `npm run token:dev -- list`、`npm run token:dev -- revoke --name owner` です。発行時に表示されるトークンは一度しか表示されません。
 
 ## 運用上の注意
 
