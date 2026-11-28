@@ -2,7 +2,7 @@ import { Form, Link, data, redirect } from "react-router";
 import type { Route } from "./+types/record";
 import { assertSameOrigin, requireSession } from "../../src/auth/http.js";
 import { getRuntime } from "../../src/runtime.server.js";
-import { getRecord, hashVersion, listBooks, updateRecord } from "../../src/records.server.js";
+import { EditError, getRecord, hashVersion, listBooks, updateRecord } from "../../src/records.server.js";
 
 function recordId(value: string | undefined): number {
   const id = Number(value);
@@ -33,7 +33,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   try {
     updateRecord(runtime.database, id, await request.formData());
   } catch (error) {
-    return data({ error: error instanceof Error ? error.message : "更新できませんでした" }, { status: 400 });
+    return data({ error: error instanceof EditError ? error.message : "保存に失敗しました。時間をおいて再試行してください。" }, { status: 400 });
   }
   return redirect("/web/records/" + id + "?saved=1");
 }
