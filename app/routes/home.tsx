@@ -8,21 +8,21 @@ export async function loader({ request }: Route.LoaderArgs) {
   requireSession(request, runtime.sessions);
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") ?? "").trim();
-  if (!query) return { query, standard: null, japanese: null, standardError: null, japaneseError: null, japaneseReady: await runtime.japaneseReady };
+  if (!query) return { query, standard: null, japanese: null, standardError: null, japaneseError: null, japaneseEnabled: runtime.search.japaneseEnabled };
   const standardTask = runtime.search.search({ query, limit: runtime.config.search.defaultLimit });
   const japaneseTask = runtime.search.japaneseEnabled
     ? runtime.search.searchJapanese({ query, mode: "any", limit: runtime.config.japaneseSearch.maxLimit })
-    : Promise.reject(new Error("日本語検索は設定されていません"));
+    : Promise.resolve(null);
   const [standardResult, japaneseResult] = await Promise.allSettled([standardTask, japaneseTask]);
   const standard = standardResult.status === "fulfilled" ? standardResult.value : null;
   const japanese = japaneseResult.status === "fulfilled" ? japaneseResult.value : null;
   const standardError = standardResult.status === "rejected" ? "通常検索を実行できませんでした。" : null;
   const japaneseError = japaneseResult.status === "rejected" ? "日本語検索を利用できません（設定・index・Worker の状態を確認してください）。" : null;
-  return { query, standard, japanese, standardError, japaneseError, japaneseReady: await runtime.japaneseReady };
+  return { query, standard, japanese, standardError, japaneseError, japaneseEnabled: runtime.search.japaneseEnabled };
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { query, standard, japanese, standardError, japaneseError, japaneseReady } = loaderData;
+  const { query, standard, japanese, standardError, japaneseError, japaneseEnabled } = loaderData;
   return (
     <>
       <header>
@@ -56,7 +56,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             </section>
             <section>
               <h2>日本語検索</h2>
-              {!japaneseReady && !japaneseError ? <p className="meta">日本語検索 Worker を初期化中です。</p> : null}
+              {!japaneseEnabled ? <p className="meta">日本語検索は無効です。設定ファイルで有効化できます。</p> : null}
               {japaneseError ? <p className="error" role="status">{japaneseError}</p> : null}
               {japanese ? <p className="meta">{japanese.returned} 件 · index: {japanese.index.indexedAt || "不明"}</p> : null}
               {japanese?.results.map((hit) => (
