@@ -21,7 +21,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 }
 
 export async function action({ request }: Route.ActionArgs) {
-  const runtime = getRuntime();
+  const runtime = getAuthRuntime();
   assertSameOrigin(request, runtime.config);
   const now = Math.floor(Date.now() / 1000);
   for (const [client, timestamps] of failedLogins) {
