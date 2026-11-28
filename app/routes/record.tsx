@@ -53,7 +53,7 @@ export default function RecordPage({ loaderData, actionData }: Route.ComponentPr
           <Form method="post">
             <input type="hidden" name="ocrVersion" value={ocrVersion} />
             <label htmlFor="ocrText">OCR 本文</label>
-            <textarea id="ocrText" name="ocrText" defaultValue={record.ocrText ?? ""} rows={28} />
+            <textarea id="ocrText" name="ocrText" defaultValue={record.ocrText ?? ""} rows={28} maxLength={20000} />\n            <p className="meta">上限: 20,000文字 / UTF-8 64 KiB。本文を変更した場合は共有編集履歴にも保存されます。</p>
             <label htmlFor="reviewed">レビュー状態</label>
             <select id="reviewed" name="reviewed" defaultValue={record.reviewed === 0 ? "0" : "1"}>
               <option value="0">未レビュー</option>
