@@ -37,7 +37,7 @@ test("record edit updates OCR and page metadata transactionally", () => {
     assert.equal(getRecord(db, 1)?.reviewed, 1);
     assert.equal(getRecord(db, 1)?.pages[0]?.pageNo, 2);
     assert.equal(getRecord(db, 1)?.pages[0]?.note, "checked");
-    const history = db.prepare("SELECT source_image_id,old_text,new_text,old_bytes,new_bytes FROM mcp_ocr_edit_history").get() as
+    const history = db.prepare("SELECT source_image_id,old_text,new_text,old_bytes,new_bytes FROM web_ocr_edit_history").get() as
       { source_image_id: number; old_text: string; new_text: string; old_bytes: number; new_bytes: number };
     assert.deepEqual({ ...history }, {
       source_image_id: 1, old_text: "old OCR", new_text: "corrected OCR",
@@ -56,7 +56,7 @@ test("record edit rejects stale form versions without overwriting", () => {
     form.set("ocrVersion", hashVersion(["old OCR", 0]));
     assert.throws(() => updateRecord(db, 1, form), /別の操作で更新/);
     assert.equal((db.prepare("SELECT ocr_text FROM source_images WHERE id=1").get() as { ocr_text: string }).ocr_text, "newer text");
-    assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_ocr_edit_history'").get(), undefined);
+    assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_ocr_edit_history'").get(), undefined);
   } finally { db.close(); }
 });
 
@@ -76,7 +76,7 @@ test("page conflicts roll back OCR text and shared edit history", () => {
     assert.throws(() => updateRecord(db, 1, form), /別の操作で更新/);
     assert.equal(getRecord(db, 1)?.ocrText, "old OCR");
     assert.equal(getRecord(db, 1)?.pages[0]?.note, "concurrent change");
-    assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_ocr_edit_history'").get(), undefined);
+    assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_ocr_edit_history'").get(), undefined);
   } finally { db.close(); }
 });
 
