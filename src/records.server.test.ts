@@ -5,7 +5,7 @@ import { getBook, getRecord, hashVersion, updateBook, updateRecord } from "./rec
 
 function fixture() {
   const db = new DatabaseSync(":memory:");
-  db.exec(\`
+  db.exec(`
     CREATE TABLE source_images(id INTEGER PRIMARY KEY,file_path TEXT,file_name TEXT,ocr_text TEXT,reviewed INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE books(id INTEGER PRIMARY KEY,title TEXT,title_yomi TEXT,author TEXT,author_yomi TEXT,publisher TEXT,pub_year INTEGER,volume TEXT,memo TEXT);
     CREATE TABLE pages(id INTEGER PRIMARY KEY,source_image_id INTEGER NOT NULL,book_id INTEGER,page_no INTEGER,note TEXT);
@@ -16,7 +16,7 @@ function fixture() {
     INSERT INTO source_images VALUES(1,'Book A','001.webp','old OCR',0);
     INSERT INTO books VALUES(1,'Title',NULL,'Author',NULL,'Publisher',2020,NULL,NULL);
     INSERT INTO pages VALUES(1,1,1,1,NULL);
-  \`);
+  `);
   return db;
 }
 
