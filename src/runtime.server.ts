@@ -47,14 +47,15 @@ export function getRuntime(): Runtime {
     ? search.ready(AbortSignal.timeout(180_000)).then(() => true).catch(() => false)
     : Promise.resolve(false);
   runtime = { config, database, tokens, sessions, search, japaneseReady };
-  const shutdown = () => {
+  const shutdown = (exitCode: number) => {
     try { search.close(); } catch { /* shutdown */ }
     try { sessions.close(); } catch { /* shutdown */ }
     try { tokens.close(); } catch { /* shutdown */ }
     try { database.close(); } catch { /* shutdown */ }
     runtime = undefined;
+    process.exit(exitCode);
   };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", () => shutdown(130));
+  process.once("SIGTERM", () => shutdown(143));
   return runtime;
 }
