@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 export interface AppConfig {
-  server: { host: string; port: number; publicBaseUrl: string };
+  server: { host: string; port: number; publicBaseUrl: string; cookieSecure: boolean };
   database: { path: string; busyTimeoutMs: number };
   auth: { databasePath: string; sessionTtlSeconds: number };
   search: { defaultLimit: number; maxLimit: number; snippetLength: number };
@@ -47,6 +47,7 @@ export function loadConfig(): AppConfig {
       host: string(server.host ?? "127.0.0.1", "server.host"),
       port: integer(server.port ?? 3100, "server.port", 1, 65535),
       publicBaseUrl: string(server.publicBaseUrl, "server.publicBaseUrl"),
+      cookieSecure: server.cookieSecure === undefined ? true : server.cookieSecure === true,
     },
     database: {
       path: string(database.path, "database.path"),
