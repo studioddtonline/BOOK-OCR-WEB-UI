@@ -5,57 +5,83 @@ import { LoginTokenStore } from "./auth/token-store.js";
 import { SessionStore } from "./auth/session-store.js";
 import { openOcrDatabase } from "./db.js";
 
-export interface Runtime {
+export interface AuthRuntime {
   config: AppConfig;
-  database: DatabaseSync;
   tokens: LoginTokenStore;
   sessions: SessionStore;
+}
+export interface Runtime extends AuthRuntime {
+  database: DatabaseSync;
   search: OcrSearch;
   japaneseReady: Promise<boolean>;
 }
 
+let authRuntime: AuthRuntime | undefined;
 let runtime: Runtime | undefined;
+let signalHandlersInstalled = false;
+
+function installSignalHandlers(): void {
+  if (signalHandlersInstalled) return;
+  signalHandlersInstalled = true;
+  const shutdown = (exitCode: number) => {
+    if (runtime) {
+      try { runtime.search.close(); } catch { /* shutdown */ }
+      try { runtime.database.close(); } catch { /* shutdown */ }
+      runtime = undefined;
+    }
+    if (authRuntime) {
+      try { authRuntime.sessions.close(); } catch { /* shutdown */ }
+      try { authRuntime.tokens.close(); } catch { /* shutdown */ }
+      authRuntime = undefined;
+    }
+    process.exit(exitCode);
+  };
+  process.once("SIGINT", () => shutdown(130));
+  process.once("SIGTERM", () => shutdown(143));
+}
+
+export function getAuthRuntime(): AuthRuntime {
+  if (authRuntime) return authRuntime;
+  const config = loadConfig();
+  const tokens = new LoginTokenStore(config.auth.databasePath);
+  let sessions: SessionStore;
+  try {
+    sessions = new SessionStore(config.auth.databasePath);
+  } catch (error) {
+    tokens.close();
+    throw error;
+  }
+  authRuntime = { config, tokens, sessions };
+  installSignalHandlers();
+  return authRuntime;
+}
 
 export function getRuntime(): Runtime {
   if (runtime) return runtime;
-  const config = loadConfig();
-  const database = openOcrDatabase(config);
-  const tokens = new LoginTokenStore(config.auth.databasePath);
-  const sessions = new SessionStore(config.auth.databasePath);
+  const auth = getAuthRuntime();
+  const database = openOcrDatabase(auth.config);
   let search: OcrSearch;
   try {
     search = new OcrSearch({
       database,
-      standard: config.search,
-      ...(config.japaneseSearch.enabled ? {
+      standard: auth.config.search,
+      ...(auth.config.japaneseSearch.enabled ? {
         japanese: {
-          indexPath: config.japaneseSearch.indexPath!,
-          extensionPath: config.japaneseSearch.extensionPath!,
-          busyTimeoutMs: config.japaneseSearch.busyTimeoutMs,
-          maxLimit: config.japaneseSearch.maxLimit,
-          maxPendingRequests: config.japaneseSearch.maxPendingRequests,
+          indexPath: auth.config.japaneseSearch.indexPath!,
+          extensionPath: auth.config.japaneseSearch.extensionPath!,
+          busyTimeoutMs: auth.config.japaneseSearch.busyTimeoutMs,
+          maxLimit: auth.config.japaneseSearch.maxLimit,
+          maxPendingRequests: auth.config.japaneseSearch.maxPendingRequests,
         },
       } : {}),
     });
   } catch (error) {
-    sessions.close();
-    tokens.close();
     database.close();
     throw error;
   }
   const japaneseReady = search.japaneseEnabled
     ? search.ready(AbortSignal.timeout(180_000)).then(() => true).catch(() => false)
     : Promise.resolve(false);
-  runtime = { config, database, tokens, sessions, search, japaneseReady };
-  const shutdown = (exitCode: number) => {
-    try { search.close(); } catch { /* shutdown */ }
-    try { sessions.close(); } catch { /* shutdown */ }
-    try { tokens.close(); } catch { /* shutdown */ }
-    try { database.close(); } catch { /* shutdown */ }
-    runtime = undefined;
-    process.exit(exitCode);
-  };
-  process.once("SIGINT", () => shutdown(130));
-  process.once("SIGTERM", () => shutdown(143));
+  runtime = { ...auth, database, search, japaneseReady };
   return runtime;
 }
