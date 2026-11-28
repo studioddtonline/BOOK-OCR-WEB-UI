@@ -24,6 +24,11 @@ export async function action({ request }: Route.ActionArgs) {
   const runtime = getRuntime();
   assertSameOrigin(request, runtime.config);
   const now = Math.floor(Date.now() / 1000);
+  for (const [client, timestamps] of failedLogins) {
+    const active = timestamps.filter((time) => time > now - WINDOW_SECONDS);
+    if (active.length) failedLogins.set(client, active);
+    else failedLogins.delete(client);
+  }
   const key = clientKey(request);
   const attempts = (failedLogins.get(key) ?? []).filter((time) => time > now - WINDOW_SECONDS);
   if (attempts.length >= MAX_FAILURES) {
@@ -36,6 +41,7 @@ export async function action({ request }: Route.ActionArgs) {
   if (!verified) {
     attempts.push(now);
     failedLogins.set(key, attempts);
+    if (failedLogins.size > 512) failedLogins.delete(failedLogins.keys().next().value as string);
     return data({ error: "ログイントークンを確認できませんでした。" }, { status: 400 });
   }
   failedLogins.delete(key);
