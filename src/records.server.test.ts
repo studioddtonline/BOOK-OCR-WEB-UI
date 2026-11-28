@@ -27,7 +27,7 @@ test("record edit updates OCR and page metadata transactionally", () => {
     const form = new FormData();
     form.set("ocrText", "corrected OCR");
     form.set("reviewed", "1");
-    form.set("ocrVersion", hashVersion(record.ocrText));
+    form.set("ocrVersion", hashVersion([record.ocrText, record.reviewed]));
     form.set("page_1_version", hashVersion([1, 1, null]));
     form.set("page_1_bookId", "1");
     form.set("page_1_pageNo", "2");
@@ -47,7 +47,7 @@ test("record edit rejects stale form versions without overwriting", () => {
     const form = new FormData();
     form.set("ocrText", "stale text");
     form.set("reviewed", "0");
-    form.set("ocrVersion", hashVersion("old OCR"));
+    form.set("ocrVersion", hashVersion(["old OCR", 0]));
     assert.throws(() => updateRecord(db, 1, form), /別の操作で更新/);
     assert.equal((db.prepare("SELECT ocr_text FROM source_images WHERE id=1").get() as { ocr_text: string }).ocr_text, "newer text");
   } finally { db.close(); }
