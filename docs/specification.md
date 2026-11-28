@@ -57,7 +57,7 @@ BOOK-OCR が生成する OCR SQLite データベースを、Web ブラウザー�
 | CI | GitHub Actions、Node.js 24 / 26 |
 | テスト | Node.js test runner / TypeScript |
 
-SPA 専用アプリケーションにはせず、サーバー側の loader/action と HTML フォームを基本とする。ブラウザーから SQLite や OCR-SEARCH に直接アクセスさせない。
+SPA 専用アプリケーションにはせず、サーバー側の loader/action と HTML フォームを基本とする。root で client Scripts / hydration を出力せず、Link は通常の anchor、Form は通常の HTTP 送信として動作させる。ブラウザーから SQLite や OCR-SEARCH に直接アクセスさせない。
 
 ## 4. データベース接続・検索・編集
 
