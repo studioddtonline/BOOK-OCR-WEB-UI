@@ -72,7 +72,9 @@ export function loadConfig(): AppConfig {
       maxPendingRequests: integer(japanese.maxPendingRequests ?? 4, "japaneseSearch.maxPendingRequests", 1, 64),
     },
   };
-  new URL(result.server.publicBaseUrl);
+  const publicUrl = new URL(result.server.publicBaseUrl);
+  if (publicUrl.pathname !== "/web" && publicUrl.pathname !== "/web/") throw new Error("server.publicBaseUrl must end in /web");
+  if (result.server.cookieSecure && publicUrl.protocol !== "https:") throw new Error("Secure cookies require an HTTPS publicBaseUrl");
   if (result.search.defaultLimit > result.search.maxLimit) throw new Error("search.defaultLimit must not exceed search.maxLimit");
   if (enabled && (!result.japaneseSearch.indexPath || !result.japaneseSearch.extensionPath)) {
     throw new Error("Japanese search requires indexPath and extensionPath");
