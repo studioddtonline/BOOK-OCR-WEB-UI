@@ -39,7 +39,7 @@ test("record edit updates OCR and page metadata transactionally", () => {
     assert.equal(getRecord(db, 1)?.pages[0]?.note, "checked");
     const history = db.prepare("SELECT source_image_id,old_text,new_text,old_bytes,new_bytes FROM mcp_ocr_edit_history").get() as
       { source_image_id: number; old_text: string; new_text: string; old_bytes: number; new_bytes: number };
-    assert.deepEqual(history, {
+    assert.deepEqual({ ...history }, {
       source_image_id: 1, old_text: "old OCR", new_text: "corrected OCR",
       old_bytes: Buffer.byteLength("old OCR"), new_bytes: Buffer.byteLength("corrected OCR"),
     });
