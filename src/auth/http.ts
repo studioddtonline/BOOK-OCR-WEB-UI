@@ -17,7 +17,8 @@ export function readCookie(request: Request, name = COOKIE_NAME): string | undef
 }
 
 function cookiePath(config: AppConfig): string {
-  const pathname = new URL(config.server.publicBaseUrl).pathname;\n  const path = pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  const pathname = new URL(config.server.publicBaseUrl).pathname;
+  const path = pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
   return (path || "") + "/";
 }
 
