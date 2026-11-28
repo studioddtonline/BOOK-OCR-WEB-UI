@@ -67,7 +67,7 @@ SPA 専用アプリケーションにはせず、サーバー側の loader/actio
 - 読み書き可能な接続で開く。Web UI は既存 DB のスキーマを変更せず、起動時に必要なテーブル・列・FTS5構成を検証する。
 - 接続時に BOOK-OCR の migration を実行しない。Web UI が既存 DB のスキーマ所有者にならない。
 - DB の busy timeout は設定可能とし、低リソース環境で長時間同期処理を発生させない。
-- 書き込みは短いトランザクションで実行し、FTS5 の同期は既存トリガーに任せる。OCR 本文の変更履歴には MCP と共通の `web_ocr_edit_history` 補助テーブルを使い、未作成の場合は MCP と同じ schema で作成する。既存の旧形式 history table は `old_bytes` / `new_bytes` を追加して backfill する。
+- 書き込みは短いトランザクションで実行し、FTS5 の同期は既存トリガーに任せる。OCR 本文の変更履歴には Web UI 専用の `web_ocr_edit_history` 補助テーブルを使い、未作成の場合は Web UI が作成する。MCP 所有の `mcp_ocr_edit_history` には触れない。
 
 主な既存テーブルは次のとおり。
 
