@@ -32,7 +32,7 @@ export class LoginTokenStore {
     this.db = new DatabaseSync(path, { timeout: 500 });
     try {
       this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
-      this.db.exec(\`
+      this.db.exec(`
         CREATE TABLE IF NOT EXISTS login_tokens (
           id INTEGER PRIMARY KEY,
           name TEXT NOT NULL,
@@ -44,7 +44,7 @@ export class LoginTokenStore {
         ) STRICT;
         CREATE UNIQUE INDEX IF NOT EXISTS idx_login_tokens_active_name
           ON login_tokens(name) WHERE revoked_at IS NULL;
-      \`);
+      `);
       chmodSync(path, 0o600);
     } catch (error) {
       this.db.close();
@@ -75,10 +75,10 @@ export class LoginTokenStore {
 
   verify(candidate: string): { name: string; expiresAt: number | null } | undefined {
     if (!candidate.startsWith(LOGIN_TOKEN_PREFIX) || candidate.length > 256) return undefined;
-    const row = this.db.prepare(\`
+    const row = this.db.prepare(`
       SELECT id,name,expires_at,last_used_at FROM login_tokens
       WHERE token_hash=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)
-    \`).get(digest(candidate), now()) as { id: number; name: string; expires_at: number | null; last_used_at: number | null } | undefined;
+    `).get(digest(candidate), now()) as { id: number; name: string; expires_at: number | null; last_used_at: number | null } | undefined;
     if (!row) return undefined;
     const timestamp = now();
     if (row.last_used_at === null || row.last_used_at <= timestamp - 60) {
