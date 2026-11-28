@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, useRouteError } from "react-router";
+import { Links, Meta, Outlet, isRouteErrorResponse, useRouteError } from "react-router";
 import type { LinksFunction } from "react-router";
 import stylesheet from "./app.css?url";
 
@@ -16,8 +16,6 @@ export function Layout({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
-        <ScrollRestoration />
-        <Scripts />
       </body>
     </html>
   );
