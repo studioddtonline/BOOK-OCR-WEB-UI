@@ -54,7 +54,9 @@ export function updateRecord(db: DatabaseSync, id: number, form: FormData): void
     const current = db.prepare("SELECT ocr_text,reviewed FROM source_images WHERE id=?").get(id) as { ocr_text: string | null; reviewed: number } | undefined;
     if (!current) throw new Error("対象レコードが見つかりません");
     if (hashVersion([current.ocr_text, current.reviewed]) !== field(form, "ocrVersion", 64)) throw new Error("OCR本文が別の操作で更新されています。再読み込みしてください");
-    const result = db.prepare("UPDATE source_images SET ocr_text=?,reviewed=? WHERE id=?").run(text, Number(reviewedRaw), id);
+    const result = current.ocr_text === text
+      ? db.prepare("UPDATE source_images SET reviewed=? WHERE id=?").run(Number(reviewedRaw), id)
+      : db.prepare("UPDATE source_images SET ocr_text=?,reviewed=? WHERE id=?").run(text, Number(reviewedRaw), id);
     if (Number(result.changes) !== 1) throw new Error("OCR本文を更新できませんでした");
     for (const page of pages) {
       const prefix = "page_" + page.id + "_";
