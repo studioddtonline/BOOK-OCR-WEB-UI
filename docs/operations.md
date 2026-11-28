@@ -104,7 +104,7 @@ OCR 本文を編集しても日本語検索 index は自動更新されません
 
 ## 8. データ保護
 
-- OCR DB のバックアップ・復元は既存 BOOK-OCR の運用手順に従います。
+- OCR DB のバックアップ・復元は既存 BOOK-OCR の運用手順に従います。OCR 本文の編集履歴は MCP と共有する `mcp_ocr_edit_history` に保存されるため、このテーブルも含めてバックアップしてください。
 - Web UI は OCR DB の migration を実行しません。
 - 認証 DB は OCR DB と別にバックアップしてください。認証 DB を失うと既存ログイントークンとセッションは使えなくなり、CLI でトークンを再発行する必要があります。
 - `config/config.json`、認証 DB、OCR DB、日本語検索 index は Git にコミットしないでください。
