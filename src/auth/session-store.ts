@@ -17,7 +17,7 @@ export class SessionStore {
     this.db = new DatabaseSync(path, { timeout: 500 });
     try {
       this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
-      this.db.exec(\`
+      this.db.exec(`
         CREATE TABLE IF NOT EXISTS sessions (
           session_hash TEXT PRIMARY KEY,
           token_name TEXT NOT NULL,
@@ -26,7 +26,7 @@ export class SessionStore {
           revoked_at INTEGER
         ) STRICT;
         CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
-      \`);
+      `);
       chmodSync(path, 0o600);
     } catch (error) {
       this.db.close();
