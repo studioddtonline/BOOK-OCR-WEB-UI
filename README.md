@@ -13,11 +13,12 @@ BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーか�
 ## ドキュメント
 
 - [要件・基本設計](docs/specification.md)
+- [運用・セットアップ](docs/operations.md)
 
 ## 初回セットアップ
 
 1. `npm install` で依存関係を導入し、lockfile を生成します。
-2. `config/config.example.json` を `config/config.json` にコピーし、OCR DB と日本語検索 index のパスを設定します。 開発時は `publicBaseUrl` を `http://127.0.0.1:5173/web`、`cookieSecure` を `false` にします。本番では HTTPS URL と `true` に戻します。
+2. `config/config.example.json` を `config/config.json` にコピーし、OCR DB と日本語検索 index のパスを設定します。開発時は `publicBaseUrl` を `http://127.0.0.1:5173/web`、`cookieSecure` を `false` にします。本番では HTTPS URL と `true` に戻します。
 3. `npm run token:dev -- create --name owner` でログイントークンを発行します。
 4. `npm run dev` で開発サーバーを起動します。
 
