@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "react-router dev",
     "typecheck": "react-router typegen && tsc -p tsconfig.json",
-    "build": "react-router build",
-    "start": "react-router-serve ./build/server/index.js",
+    "build": "npm run typecheck && react-router build && tsc -p tsconfig.cli.build.json",
+    "start": "node scripts/start.mjs",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "token": "node --disable-warning=ExperimentalWarning dist/cli/tokens.js",
     "token:dev": "tsx --disable-warning=ExperimentalWarning src/cli/tokens.ts"
