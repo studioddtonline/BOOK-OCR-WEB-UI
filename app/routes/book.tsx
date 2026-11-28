@@ -2,7 +2,7 @@ import { Form, Link, redirect, data } from "react-router";
 import type { Route } from "./+types/book";
 import { assertSameOrigin, requireSession } from "../../src/auth/http.js";
 import { getRuntime } from "../../src/runtime.server.js";
-import { getBook, hashVersion, updateBook } from "../../src/records.server.js";
+import { EditError, getBook, hashVersion, updateBook } from "../../src/records.server.js";
 
 function bookId(value: string | undefined): number {
   const id = Number(value);
@@ -33,7 +33,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   assertSameOrigin(request, runtime.config);
   const id = bookId(params.id);
   try { updateBook(runtime.database, id, await request.formData()); }
-  catch (error) { return data({ error: error instanceof Error ? error.message : "更新できませんでした" }, { status: 400 }); }
+  catch (error) { return data({ error: error instanceof EditError ? error.message : "保存に失敗しました。時間をおいて再試行してください。" }, { status: 400 }); }
   return redirect("/web/books/" + id + "?saved=1");
 }
 
