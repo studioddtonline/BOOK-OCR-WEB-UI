@@ -59,7 +59,8 @@ npm start
 
 ```caddyfile
 ddns.s13e.net {
-    @web path /web /web/*
+    redir /web /web/ 308
+    @web path /web/*
     handle @web {
         reverse_proxy 127.0.0.1:3100
     }
