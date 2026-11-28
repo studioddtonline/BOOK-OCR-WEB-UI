@@ -1,24 +1,21 @@
 # BOOK-OCR-WEB-UI
 
-BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーから検索・閲覧・編集するための Web アプリケーションです。
+BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーから検索・閲覧・校正・書誌編集するための SSR Web アプリケーションです。
 
-## 現在の開発段階
+## 技術構成
 
-現在は仕様策定段階です。初期リリースでは検索・閲覧機能を対象とし、OCR 本文や書誌情報の編集機能は後続フェーズで追加します。実装開始前に仕様を確認・確定します。
+- Node.js 24 / 26、TypeScript
+- React / React Router Framework Mode（SSR）
+- Node.js 標準の `node:sqlite`
+- [OCR-SEARCH](https://github.com/studioddtonline/OCR-SEARCH) をサーバー側で利用
+- 認証 DB は OCR DB と分離し、Web UI 専用とする
 
-## 仕様書
+## ドキュメント
 
 - [要件・基本設計](docs/specification.md)
 
-## 基本方針
+## 開発
 
-- Node.js 上で動作するサーバーサイドレンダリング（SSR）アプリケーション
-- React / React Router Framework Mode / TypeScript
-- Node.js 標準の `node:sqlite` を使用
-- 検索エンジンは [OCR-SEARCH](https://github.com/studioddtonline/OCR-SEARCH) をサーバー側で利用
-- OCR データベースおよび認証データベースはブラウザーに直接公開しない
-- 日本語ドキュメントを標準とする
+開発時は `npm ci` の後、`npm run dev` を使用します。本番ビルド・起動、ログイントークンの発行・一覧・失効は package scripts を参照してください。OCR DB・認証 DB・日本語検索インデックスのパスや Cookie 設定などは、Git 管理外の設定ファイルで指定します。
 
-## 実装・テスト
-
-実装着手後、依存関係のインストール、ビルド、テストは開発環境で実行します。GitHub Actions では Node.js 24 / 26 の CI を実施する方針です。
+依存関係のインストール、ビルド、テストは開発環境で実行してください。GitHub Actions では Node.js 24 / 26 の CI を実施します。
