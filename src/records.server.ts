@@ -84,13 +84,13 @@ export function updateRecord(db: DatabaseSync, id: number, form: FormData): void
   if (Buffer.byteLength(text, "utf8") > MAX_OCR_TEXT_BYTES) throw new Error("OCR本文がサイズ上限（64 KiB）を超えています");
   const reviewedRaw = field(form, "reviewed", 1);
   if (reviewedRaw !== "0" && reviewedRaw !== "1") throw new Error("レビュー状態が不正です");
-  const pages = db.prepare("SELECT id,book_id,page_no,note FROM pages WHERE source_image_id=?").all(id) as
-    Array<{ id: number; book_id: number | null; page_no: number | null; note: string | null }>;
   inTransaction(db, () => {
     const current = db.prepare("SELECT ocr_text,reviewed FROM source_images WHERE id=?").get(id) as
       { ocr_text: string | null; reviewed: number } | undefined;
     if (!current) throw new Error("対象レコードが見つかりません");
     if (hashVersion([current.ocr_text, current.reviewed]) !== field(form, "ocrVersion", 64)) throw new Error("OCR本文が別の操作で更新されています。再読み込みしてください");
+    const pages = db.prepare("SELECT id,book_id,page_no,note FROM pages WHERE source_image_id=?").all(id) as
+      Array<{ id: number; book_id: number | null; page_no: number | null; note: string | null }>;
     const changedText = current.ocr_text !== text;
     if (changedText) {
       ensureMcpHistorySchema(db);
