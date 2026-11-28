@@ -2,12 +2,12 @@ import { parseArgs } from "node:util";
 import { loadConfig } from "../config.js";
 import { LoginTokenStore } from "../auth/token-store.js";
 
-const usage = \`使い方: npm run token -- <create|list|revoke> [オプション]
+const usage = `使い方: npm run token -- <create|list|revoke> [オプション]
   create --name <名前> [--expires-in-days <日数>]
   list
   revoke --name <名前>
 
-トークンは作成時に一度だけ表示されます。DBにはSHA-256ハッシュのみ保存します。\`;
+トークンは作成時に一度だけ表示されます。DBにはSHA-256ハッシュのみ保存します。`;
 
 let store: LoginTokenStore | undefined;
 try {
