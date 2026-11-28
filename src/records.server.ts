@@ -51,9 +51,9 @@ function field(form: FormData, key: string, max: number): string {
   return value;
 }
 
-function ensureMcpHistorySchema(db: DatabaseSync): void {
+function ensureWebHistorySchema(db: DatabaseSync): void {
   db.exec(`
-    CREATE TABLE IF NOT EXISTS mcp_ocr_edit_history (
+    CREATE TABLE IF NOT EXISTS web_ocr_edit_history (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       source_image_id INTEGER NOT NULL,
       changed_at TEXT NOT NULL,
@@ -63,24 +63,24 @@ function ensureMcpHistorySchema(db: DatabaseSync): void {
       new_bytes INTEGER NOT NULL DEFAULT 0 CHECK (new_bytes >= 0)
     ) STRICT;
   `);
-  const columns = new Set((db.prepare("PRAGMA table_info(mcp_ocr_edit_history)").all() as Array<{ name: string }>).map((row) => row.name));
+  const columns = new Set((db.prepare("PRAGMA table_info(web_ocr_edit_history)").all() as Array<{ name: string }>).map((row) => row.name));
   let needsBackfill = false;
   if (!columns.has("old_bytes")) {
-    db.exec("ALTER TABLE mcp_ocr_edit_history ADD COLUMN old_bytes INTEGER NOT NULL DEFAULT 0 CHECK (old_bytes >= 0)");
+    db.exec("ALTER TABLE web_ocr_edit_history ADD COLUMN old_bytes INTEGER NOT NULL DEFAULT 0 CHECK (old_bytes >= 0)");
     needsBackfill = true;
   }
   if (!columns.has("new_bytes")) {
-    db.exec("ALTER TABLE mcp_ocr_edit_history ADD COLUMN new_bytes INTEGER NOT NULL DEFAULT 0 CHECK (new_bytes >= 0)");
+    db.exec("ALTER TABLE web_ocr_edit_history ADD COLUMN new_bytes INTEGER NOT NULL DEFAULT 0 CHECK (new_bytes >= 0)");
     needsBackfill = true;
   }
   if (needsBackfill) {
     db.exec(`
-      UPDATE mcp_ocr_edit_history
+      UPDATE web_ocr_edit_history
       SET old_bytes=length(CAST(old_text AS BLOB)),
           new_bytes=length(CAST(new_text AS BLOB))
     `);
   }
-  db.exec("CREATE INDEX IF NOT EXISTS idx_mcp_ocr_edit_history_source_image_id ON mcp_ocr_edit_history(source_image_id, id)");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_web_ocr_edit_history_source_image_id ON web_ocr_edit_history(source_image_id, id)");
 }
 
 export function updateRecord(db: DatabaseSync, id: number, form: FormData): void {
@@ -97,13 +97,13 @@ export function updateRecord(db: DatabaseSync, id: number, form: FormData): void
       Array<{ id: number; book_id: number | null; page_no: number | null; note: string | null }>;
     const changedText = current.ocr_text !== text;
     if (changedText) {
-      ensureMcpHistorySchema(db);
+      ensureWebHistorySchema(db);
       const result = db.prepare("UPDATE source_images SET ocr_text=?,reviewed=? WHERE id=?").run(text, Number(reviewedRaw), id);
       if (Number(result.changes) !== 1) throw new EditError("OCR本文を更新できませんでした");
       const changedAt = new Date().toISOString();
       const oldText = current.ocr_text ?? "";
       db.prepare(`
-        INSERT INTO mcp_ocr_edit_history
+        INSERT INTO web_ocr_edit_history
           (source_image_id,changed_at,old_text,new_text,old_bytes,new_bytes)
         VALUES (?,?,?,?,?,?)
       `).run(id, changedAt, oldText, text, Buffer.byteLength(oldText, "utf8"), Buffer.byteLength(text, "utf8"));
