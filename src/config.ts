@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 export interface AppConfig {
   server: { host: string; port: number; publicBaseUrl: string; cookieSecure: boolean };
@@ -73,6 +73,7 @@ export function loadConfig(): AppConfig {
     },
   };
   const publicUrl = new URL(result.server.publicBaseUrl);
+  if (publicUrl.username || publicUrl.password || publicUrl.search || publicUrl.hash) throw new Error("server.publicBaseUrl must be a plain base URL");
   if (publicUrl.pathname !== "/web" && publicUrl.pathname !== "/web/") throw new Error("server.publicBaseUrl must end in /web");
   if (result.server.cookieSecure && publicUrl.protocol !== "https:") throw new Error("Secure cookies require an HTTPS publicBaseUrl");
   if (result.search.defaultLimit > result.search.maxLimit) throw new Error("search.defaultLimit must not exceed search.maxLimit");
