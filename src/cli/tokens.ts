@@ -24,7 +24,7 @@ try {
   if (command === "list") {
     const rows = store.list();
     console.log(rows.length ? ["NAME STATUS CREATED EXPIRES LAST_USED", ...rows.map((r) =>
-      [r.name, r.status, new Date(r.createdAt * 1000).toISOString(), r.expiresAt ? new Date(r.expiresAt * 1000).toISOString() : "-", r.lastUsedAt ? new Date(r.lastUsedAt * 1000).toISOString() : "-"].join("  "))].join("\\n") : "(トークンはありません)");
+      [r.name, r.status, new Date(r.createdAt * 1000).toISOString(), r.expiresAt ? new Date(r.expiresAt * 1000).toISOString() : "-", r.lastUsedAt ? new Date(r.lastUsedAt * 1000).toISOString() : "-"].join("  "))].join("\n") : "(トークンはありません)");
   } else if (command === "revoke") {
     if (!name) throw new Error("--name が必要です");
     if (!store.revoke(name)) throw new Error("有効なトークンが見つかりません");
