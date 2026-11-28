@@ -7,7 +7,17 @@ import { test } from "node:test";
 import type { AppConfig } from "./config.js";
 import { openOcrDatabase } from "./db.js";
 
-function testConfig(path: string): AppConfig {\n  return {\n    server: { host: "127.0.0.1", port: 3100, publicBaseUrl: "https://example.test/web", cookieSecure: true },\n    database: { path, busyTimeoutMs: 500 },\n    auth: { databasePath: "/tmp/ocr-web-auth.sqlite", sessionTtlSeconds: 43200 },\n    search: { defaultLimit: 20, maxLimit: 50, snippetLength: 160 },\n    japaneseSearch: { enabled: false, busyTimeoutMs: 500, maxLimit: 20, maxPendingRequests: 4 },\n  };\n}\n\nfunction createSchema(path: string, omitUpdateTrigger = false): void {
+function testConfig(path: string): AppConfig {
+  return {
+    server: { host: "127.0.0.1", port: 3100, publicBaseUrl: "https://example.test/web", cookieSecure: true },
+    database: { path, busyTimeoutMs: 500 },
+    auth: { databasePath: "/tmp/ocr-web-auth.sqlite", sessionTtlSeconds: 43200 },
+    search: { defaultLimit: 20, maxLimit: 50, snippetLength: 160 },
+    japaneseSearch: { enabled: false, busyTimeoutMs: 500, maxLimit: 20, maxPendingRequests: 4 },
+  };
+}
+
+function createSchema(path: string, omitUpdateTrigger = false): void {
   const db = new DatabaseSync(path);
   try {
     db.exec(`
