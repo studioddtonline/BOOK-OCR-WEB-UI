@@ -1,0 +1,45 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, "Noto Sans JP", sans-serif;
+  color: #20242a;
+  background: #f5f6f8;
+  font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; line-height: 1.6; }
+a { color: #1458a6; }
+button, input, textarea, select { font: inherit; }
+button, .button {
+  display: inline-block;
+  border: 1px solid #294c75;
+  border-radius: 5px;
+  background: #234f7d;
+  color: white;
+  padding: .45rem .85rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+input, textarea, select {
+  width: 100%;
+  border: 1px solid #aeb7c2;
+  border-radius: 4px;
+  padding: .5rem;
+  background: white;
+}
+textarea { min-height: 15rem; font-family: ui-monospace, monospace; }
+label { display: block; font-weight: 600; margin: .7rem 0 .25rem; }
+.container { width: min(1100px, calc(100% - 2rem)); margin: 1.5rem auto; }
+header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; border-bottom: 1px solid #d4d9df; padding: .75rem 1rem; background: white; }
+header a { text-decoration: none; font-weight: 650; }
+.panel, .result, .record-card { background: white; border: 1px solid #d8dde3; border-radius: 6px; padding: 1rem; margin: 1rem 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .8rem; }
+.meta { color: #59636e; font-size: .9rem; }
+.snippet { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f7f8fa; padding: .75rem; border-radius: 4px; }
+.notice { padding: .7rem; background: #fff6dc; border: 1px solid #e6d59c; border-radius: 4px; }
+.error { color: #a21d26; }
+.inline { display: inline; }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border-bottom: 1px solid #e1e5e9; padding: .5rem; text-align: left; vertical-align: top; }
+@media (max-width: 600px) { header { align-items: flex-start; flex-direction: column; } }

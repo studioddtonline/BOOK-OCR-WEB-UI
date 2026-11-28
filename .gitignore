@@ -1,0 +1,11 @@
+node_modules/
+build/
+dist/
+.react-router/
+config/config.json
+config/*.sqlite
+config/*.sqlite-*
+*.log
+.env
+.env.*
+!.env.example
