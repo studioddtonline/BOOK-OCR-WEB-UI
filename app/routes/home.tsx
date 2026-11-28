@@ -9,16 +9,15 @@ export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") ?? "").trim();
   if (!query) return { query, standard: null, japanese: null, standardError: null, japaneseError: null, japaneseReady: await runtime.japaneseReady };
-  const tasks = await Promise.allSettled([
-    runtime.search.search({ query, limit: runtime.config.search.defaultLimit }),
-    runtime.search.japaneseEnabled
-      ? runtime.search.searchJapanese({ query, mode: "any", limit: runtime.config.japaneseSearch.maxLimit })
-      : Promise.reject(new Error("日本語検索は設定されていません")),
-  ]);
-  const standard = tasks[0].status === "fulfilled" ? tasks[0].value : null;
-  const japanese = tasks[1].status === "fulfilled" ? tasks[1].value : null;
-  const standardError = tasks[0].status === "rejected" ? "通常検索を実行できませんでした。" : null;
-  const japaneseError = tasks[1].status === "rejected" ? "日本語検索を利用できません（設定・index・Worker の状態を確認してください）。" : null;
+  const standardTask = runtime.search.search({ query, limit: runtime.config.search.defaultLimit });
+  const japaneseTask = runtime.search.japaneseEnabled
+    ? runtime.search.searchJapanese({ query, mode: "any", limit: runtime.config.japaneseSearch.maxLimit })
+    : Promise.reject(new Error("日本語検索は設定されていません"));
+  const [standardResult, japaneseResult] = await Promise.allSettled([standardTask, japaneseTask]);
+  const standard = standardResult.status === "fulfilled" ? standardResult.value : null;
+  const japanese = japaneseResult.status === "fulfilled" ? japaneseResult.value : null;
+  const standardError = standardResult.status === "rejected" ? "通常検索を実行できませんでした。" : null;
+  const japaneseError = japaneseResult.status === "rejected" ? "日本語検索を利用できません（設定・index・Worker の状態を確認してください）。" : null;
   return { query, standard, japanese, standardError, japaneseError, japaneseReady: await runtime.japaneseReady };
 }
 
