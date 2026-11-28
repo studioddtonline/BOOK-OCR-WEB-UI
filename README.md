@@ -1,12 +1,12 @@
 # BOOK-OCR-WEB-UI
 
-BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーから検索・閲覧・校正・書誌編集するための SSR Web アプリケーションです。
+BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーから検索・閲覧・校正・書誌編集する SSR Web アプリケーションです。
 
 ## 技術構成
 
 - Node.js 24 / 26、TypeScript
 - React / React Router Framework Mode（SSR）
-- Node.js 標準の `node:sqlite`
+- Node.js 標準の \`node:sqlite\`
 - [OCR-SEARCH](https://github.com/studioddtonline/OCR-SEARCH) をサーバー側で利用
 - 認証 DB は OCR DB と分離し、Web UI 専用とする
 
@@ -14,8 +14,19 @@ BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーか�
 
 - [要件・基本設計](docs/specification.md)
 
-## 開発
+## 初回セットアップ
 
-開発時は `npm ci` の後、`npm run dev` を使用します。本番ビルド・起動、ログイントークンの発行・一覧・失効は package scripts を参照してください。OCR DB・認証 DB・日本語検索インデックスのパスや Cookie 設定などは、Git 管理外の設定ファイルで指定します。
+1. \`npm install\` で依存関係を導入し、lockfile を生成します。
+2. \`config/config.example.json\` を \`config/config.json\` にコピーし、OCR DB と日本語検索 index のパスを設定します。
+3. \`npm run token:dev -- create --name owner\` でログイントークンを発行します。
+4. \`npm run dev\` で開発サーバーを起動します。
+
+lockfile を生成した後の通常のクリーンインストールでは \`npm ci\` を使用できます。本番では \`npm run build\` の後に \`npm start\` を使用します。
+
+トークンの一覧・失効は \`npm run token:dev -- list\`、\`npm run token:dev -- revoke --name owner\` です。発行時に表示されるトークンは一度しか表示されません。
+
+## 運用上の注意
+
+OCR DB・認証 DB・日本語検索インデックスのパスは Git 管理外の設定ファイルで指定します。認証 DB は OCR DB と分離されます。OCR DB の schema migration は実行しません。
 
 依存関係のインストール、ビルド、テストは開発環境で実行してください。GitHub Actions では Node.js 24 / 26 の CI を実施します。
