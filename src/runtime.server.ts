@@ -14,6 +14,7 @@ export interface Runtime extends AuthRuntime {
   database: DatabaseSync;
   search: OcrSearch;
   japaneseReady: Promise<boolean>;
+  japaneseUnavailable: boolean;
 }
 
 let authRuntime: AuthRuntime | undefined;
@@ -61,6 +62,7 @@ export function getRuntime(): Runtime {
   const auth = getAuthRuntime();
   const database = openOcrDatabase(auth.config);
   let search: OcrSearch;
+  let japaneseUnavailable = false;
   try {
     search = new OcrSearch({
       database,
@@ -76,12 +78,21 @@ export function getRuntime(): Runtime {
       } : {}),
     });
   } catch (error) {
-    database.close();
-    throw error;
+    if (!auth.config.japaneseSearch.enabled) {
+      database.close();
+      throw error;
+    }
+    try {
+      search = new OcrSearch({ database, standard: auth.config.search });
+      japaneseUnavailable = true;
+    } catch (fallbackError) {
+      database.close();
+      throw fallbackError;
+    }
   }
   const japaneseReady = search.japaneseEnabled
     ? search.ready(AbortSignal.timeout(180_000)).then(() => true).catch(() => false)
     : Promise.resolve(false);
-  runtime = { ...auth, database, search, japaneseReady };
+  runtime = { ...auth, database, search, japaneseReady, japaneseUnavailable };
   return runtime;
 }
