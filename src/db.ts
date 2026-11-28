@@ -19,13 +19,13 @@ export function openOcrDatabase(config: AppConfig): DatabaseSync {
       if (required.some((column) => !columns.has(column))) throw new Error("OCR database schema is incompatible");
     }
     const fts = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='images_fts'").get() as { sql: string | null } | undefined;
-    if (!fts || !fts.sql || !/tokenize\\s*=\\s*['"]trigram['"]/i.test(fts.sql)) {
+    if (!fts || !fts.sql || !/tokenize\s*=\s*['"]trigram['"]/i.test(fts.sql)) {
       throw new Error("OCR database images_fts definition is incompatible");
     }
     const expectedTriggers = [
-      ["source_images_ai", /AFTER\\s+INSERT\\s+ON\\s+source_images/i],
-      ["source_images_ad", /AFTER\\s+DELETE\\s+ON\\s+source_images/i],
-      ["source_images_au", /AFTER\\s+UPDATE\\s+OF\\s+ocr_text\\s+ON\\s+source_images/i],
+      ["source_images_ai", /AFTER\s+INSERT\s+ON\s+source_images/i],
+      ["source_images_ad", /AFTER\s+DELETE\s+ON\s+source_images/i],
+      ["source_images_au", /AFTER\s+UPDATE\s+OF\s+ocr_text\s+ON\s+source_images/i],
     ] as const;
     for (const [name, operation] of expectedTriggers) {
       const trigger = db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?").get(name) as { sql: string } | undefined;
