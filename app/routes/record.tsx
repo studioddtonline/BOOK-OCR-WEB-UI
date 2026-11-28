@@ -19,7 +19,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return {
     record,
     books: listBooks(runtime.database),
-    ocrVersion: hashVersion(record.ocrText),
+    ocrVersion: hashVersion([record.ocrText, record.reviewed]),
     pageVersions: Object.fromEntries(record.pages.map((p) => [p.id, hashVersion([p.bookId, p.pageNo, p.note])])),
     saved: new URL(request.url).searchParams.get("saved") === "1",
   };
