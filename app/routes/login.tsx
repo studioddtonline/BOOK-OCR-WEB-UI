@@ -1,7 +1,7 @@
 import { data, Form, redirect } from "react-router";
 import type { Route } from "./+types/login";
 import { assertSameOrigin, readCookie, sessionCookie } from "../../src/auth/http.js";
-import { getRuntime } from "../../src/runtime.server.js";
+import { getAuthRuntime } from "../../src/runtime.server.js";
 
 const failedLogins = new Map<string, number[]>();
 
@@ -14,7 +14,7 @@ const WINDOW_SECONDS = 15 * 60;
 const MAX_FAILURES = 8;
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const runtime = getRuntime();
+  const runtime = getAuthRuntime();
   const existing = readCookie(request);
   if (existing && runtime.sessions.verify(existing)) return redirect("/web/");
   return {};
