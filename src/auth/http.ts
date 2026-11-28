@@ -2,29 +2,35 @@ import { redirect } from "react-router";
 import type { AppConfig } from "../config.js";
 import type { SessionStore } from "./session-store.js";
 
-export const COOKIE_NAME = "__Secure-ocrweb_session";
+export const COOKIE_NAME = "ocrweb_session";
 
 export function readCookie(request: Request, name = COOKIE_NAME): string | undefined {
   const header = request.headers.get("Cookie") ?? "";
   for (const part of header.split(";")) {
     const separator = part.indexOf("=");
     if (separator < 0) continue;
-    if (part.slice(0, separator).trim() === name) return decodeURIComponent(part.slice(separator + 1).trim());
+    if (part.slice(0, separator).trim() === name) {
+      try { return decodeURIComponent(part.slice(separator + 1).trim()); } catch { return undefined; }
+    }
   }
   return undefined;
 }
 
+function cookiePath(config: AppConfig): string {
+  const path = new URL(config.server.publicBaseUrl).pathname.replace(/\\/$/, "");
+  return (path || "") + "/";
+}
+
 export function sessionCookie(id: string, maxAge: number, config: AppConfig): string {
-  const basePath = new URL(config.server.publicBaseUrl).pathname.replace(/\\/$/, "") || "/";
   return COOKIE_NAME + "=" + encodeURIComponent(id) +
-    "; Path=" + basePath + "/" +
+    "; Path=" + cookiePath(config) +
     "; Max-Age=" + String(maxAge) +
-    "; HttpOnly; Secure; SameSite=Lax";
+    "; HttpOnly" + (config.server.cookieSecure ? "; Secure" : "") + "; SameSite=Lax";
 }
 
 export function clearSessionCookie(config: AppConfig): string {
-  const basePath = new URL(config.server.publicBaseUrl).pathname.replace(/\\/$/, "") || "/";
-  return COOKIE_NAME + "=; Path=" + basePath + "/; Max-Age=0; HttpOnly; Secure; SameSite=Lax";
+  return COOKIE_NAME + "=; Path=" + cookiePath(config) + "; Max-Age=0; HttpOnly" +
+    (config.server.cookieSecure ? "; Secure" : "") + "; SameSite=Lax";
 }
 
 export function requireSession(request: Request, sessions: SessionStore): { tokenName: string; expiresAt: number } {
