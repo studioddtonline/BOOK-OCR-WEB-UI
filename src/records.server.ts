@@ -16,11 +16,11 @@ export function getRecord(db: DatabaseSync, id: number): RecordDetail | undefine
   const row = db.prepare("SELECT id,file_path,file_name,ocr_text,reviewed FROM source_images WHERE id=?").get(id) as
     { id: number; file_path: string | null; file_name: string | null; ocr_text: string | null; reviewed: number } | undefined;
   if (!row) return undefined;
-  const pages = db.prepare(\`
+  const pages = db.prepare(`
     SELECT p.id,p.book_id,p.page_no,p.note,b.title AS book_title
     FROM pages p LEFT JOIN books b ON b.id=p.book_id
     WHERE p.source_image_id=? ORDER BY p.id
-  \`).all(id) as Array<{ id: number; book_id: number | null; page_no: number | null; note: string | null; book_title: string | null }>;
+  `).all(id) as Array<{ id: number; book_id: number | null; page_no: number | null; note: string | null; book_title: string | null }>;
   return {
     id: row.id, label: row.file_path, fileName: row.file_name, ocrText: row.ocr_text, reviewed: row.reviewed,
     pages: pages.map((p) => ({ id: p.id, bookId: p.book_id, pageNo: p.page_no, note: p.note, bookTitle: p.book_title })),
