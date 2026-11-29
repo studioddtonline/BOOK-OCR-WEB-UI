@@ -1,4 +1,4 @@
-import { Form, Link, data } from "react-router";
+import { Form, Link, data, redirect } from "react-router";
 import type { Route } from "./+types/home";
 import { requireSession } from "../../src/auth/http.js";
 import { getRuntime } from "../../src/runtime.server.js";
@@ -7,6 +7,13 @@ export async function loader({ request }: Route.LoaderArgs) {
   const runtime = getRuntime();
   requireSession(request, runtime.sessions);
   const url = new URL(request.url);
+
+  // The app root is canonically served with a trailing slash (/web/).
+  // Redirect here rather than at the reverse proxy so the query string is preserved.
+  if (!url.pathname.endsWith("/")) {
+    throw redirect(url.pathname + "/" + url.search);
+  }
+
   const query = (url.searchParams.get("q") ?? "").trim();
   if (!query) return { query, standard: null, japanese: null, standardError: null, japaneseError: null, japaneseEnabled: runtime.config.japaneseSearch.enabled, japaneseUnavailable: runtime.japaneseUnavailable };
   const standardTask = runtime.search.search({ query, limit: runtime.config.search.defaultLimit });
@@ -34,11 +41,11 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       <main className="container">
         <h1>OCR 検索</h1>
         <section className="panel">
-          <form method="get" action="/web/">
+          <Form method="get">
             <label htmlFor="q">検索語</label>
             <input id="q" name="q" type="search" defaultValue={query} maxLength={500} autoFocus />
             <div className="actions"><button type="submit">検索</button></div>
-          </form>
+          </Form>
           {query ? <p className="meta">検索語: {query}</p> : <p className="meta">通常検索と日本語検索を同時に実行します。</p>}
         </section>
         {query ? (
