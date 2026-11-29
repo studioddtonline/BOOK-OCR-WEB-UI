@@ -9,7 +9,7 @@
 
 ## 2. 初回導入
 
-リポジトリを配置してから、依存関係を初回導入します。
+リポジトリを配置してから、依存関係を初回導入します。`.npmrc` の `allow-remote=root` は `package.json` に直接指定した OCR-SEARCH の GitHub Release tarball だけを許可します。npm 12 の既定値 `none` に対する最小範囲の許可です。`all` に広げないでください。
 
 ```sh
 npm install
