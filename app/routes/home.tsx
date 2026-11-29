@@ -34,11 +34,11 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       <main className="container">
         <h1>OCR 検索</h1>
         <section className="panel">
-          <Form method="get">
+          <form method="get" action="/web/">
             <label htmlFor="q">検索語</label>
             <input id="q" name="q" type="search" defaultValue={query} maxLength={500} autoFocus />
             <div className="actions"><button type="submit">検索</button></div>
-          </Form>
+          </form>
           {query ? <p className="meta">検索語: {query}</p> : <p className="meta">通常検索と日本語検索を同時に実行します。</p>}
         </section>
         {query ? (
