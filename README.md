@@ -18,7 +18,7 @@ BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーか�
 ## 初回セットアップ
 
 1. リポジトリの `.npmrc` は `allow-remote=root` を設定し、`package.json` に直接宣言した OCR-SEARCH の GitHub Release tarball だけを許可します。これにより npm 12 の既定 `allow-remote=none` でも `npm install` できます。`all` には変更しないでください。\n2. `npm install` で依存関係を導入し、lockfile を生成します。
-2. `config/config.example.json` を `config/config.json` にコピーし、OCR DB と日本語検索 index のパスを設定します。開発時は `publicBaseUrl` を `http://127.0.0.1:5173/web`、`cookieSecure` を `false` にします。本番では HTTPS URL と `true` に戻します。
+2. `config/config.example.json` を `config/config.json` にコピーし、OCR DB と日本語検索 index のパスを設定します。開発時は `publicBaseUrl` を `http://127.0.0.1:5173/web/`、`cookieSecure` を `false` にします。本番では HTTPS URL と `true` に戻します。
 3. `npm run token:dev -- create --name owner` でログイントークンを発行します。
 4. `npm run dev` で開発サーバーを起動します。
 
