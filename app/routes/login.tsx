@@ -16,7 +16,7 @@ const MAX_FAILURES = 8;
 export async function loader({ request }: Route.LoaderArgs) {
   const runtime = getAuthRuntime();
   const existing = readCookie(request);
-  if (existing && runtime.sessions.verify(existing)) return redirect("/web/");
+  if (existing && runtime.sessions.verify(existing)) return redirect("/");
   return {};
 }
 
@@ -46,7 +46,7 @@ export async function action({ request }: Route.ActionArgs) {
   }
   failedLogins.delete(key);
   const session = runtime.sessions.create(verified.name, runtime.config.auth.sessionTtlSeconds);
-  return redirect("/web/", {
+  return redirect("/", {
     headers: { "Set-Cookie": sessionCookie(session.id, runtime.config.auth.sessionTtlSeconds, runtime.config) },
   });
 }
