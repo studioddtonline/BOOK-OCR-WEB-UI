@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Links, Meta, Outlet, isRouteErrorResponse, useRouteError } from "react-router";
+import { Links, Link, Meta, Outlet, isRouteErrorResponse, useRouteError } from "react-router";
 import type { LinksFunction, MetaFunction } from "react-router";
 import stylesheet from "./app.css?url";
 
@@ -38,7 +38,7 @@ export function ErrorBoundary() {
     <main className="container">
       <h1>エラー</h1>
       <p role="alert">{message}</p>
-      <a href="/web/">検索画面へ戻る</a>
+      <Link to="/">検索画面へ戻る</Link>
     </main>
   );
 }
