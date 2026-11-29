@@ -1,19 +1,16 @@
-import { Form, Link, data, redirect } from "react-router";
+import { Form, Link, redirect } from "react-router";
 import type { Route } from "./+types/home";
 import { requireSession } from "../../src/auth/http.js";
 import { getRuntime } from "../../src/runtime.server.js";
+import { canonicalRootRedirectLocation } from "../../src/routing.js";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const runtime = getRuntime();
   requireSession(request, runtime.sessions);
+  const canonicalLocation = canonicalRootRedirectLocation(request.url);
+  if (canonicalLocation) throw redirect(canonicalLocation);
+
   const url = new URL(request.url);
-
-  // The app root is canonically served with a trailing slash (/web/).
-  // Redirect here rather than at the reverse proxy so the query string is preserved.
-  if (!url.pathname.endsWith("/")) {
-    throw redirect(url.pathname + "/" + url.search);
-  }
-
   const query = (url.searchParams.get("q") ?? "").trim();
   if (!query) return { query, standard: null, japanese: null, standardError: null, japaneseError: null, japaneseEnabled: runtime.config.japaneseSearch.enabled, japaneseUnavailable: runtime.japaneseUnavailable };
   const standardTask = runtime.search.search({ query, limit: runtime.config.search.defaultLimit });
