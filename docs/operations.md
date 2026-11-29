@@ -51,7 +51,7 @@ npm run build
 npm start
 ```
 
-本番サーバーは `server.host`（既定 `127.0.0.1`）と `server.port`（既定 `3100`）で待ち受けます。`WEB_UI_CONFIG_PATH` を指定すると、既定の `config/config.json` 以外の設定ファイルを使用できます。
+本番サーバーは独自の Express アダプターで `server.host`（既定 `127.0.0.1`）と `server.port`（既定 `3100`）で待ち受けます。Caddy からの loopback 接続だけを信頼プロキシとして扱い、`X-Forwarded-Proto` / `X-Forwarded-Host` を用いて外部 HTTPS origin を復元します。アプリを別のリバースプロキシ配下に置く場合は、信頼するプロキシ範囲を見直してください。`WEB_UI_CONFIG_PATH` を指定すると、既定の `config/config.json` 以外の設定ファイルを使用できます。
 
 ## 5. Caddy reverse proxy
 
