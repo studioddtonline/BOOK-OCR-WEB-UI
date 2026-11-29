@@ -37,7 +37,7 @@ export function clearSessionCookie(config: AppConfig): string {
 export function requireSession(request: Request, sessions: SessionStore): { tokenName: string; expiresAt: number } {
   const id = readCookie(request);
   const session = id ? sessions.verify(id) : undefined;
-  if (!session) throw redirect("/web/login");
+  if (!session) throw redirect("/login");
   return session;
 }
 
@@ -50,6 +50,6 @@ export function assertSameOrigin(request: Request, config: AppConfig): void {
 }
 
 export function safeReturnTo(value: FormDataEntryValue | null): string {
-  if (typeof value !== "string" || !value.startsWith("/web/") || value.startsWith("//")) return "/web/";
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/";
   return value;
 }
