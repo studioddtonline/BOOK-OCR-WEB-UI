@@ -20,7 +20,7 @@ cp config/config.example.json config/config.json
 
 - `database.path`: BOOK-OCR の SQLite DB の絶対パス
 - `auth.databasePath`: Web UI 専用の認証 DB の絶対パス
-- `server.publicBaseUrl`: `https://ddns.s13e.net/web`
+- `server.publicBaseUrl`: 本番は `https://ddns.s13e.net/web/`
 - `server.cookieSecure`: 本番は `true`
 - `japaneseSearch.enabled`: 日本語検索 index を構築済みの場合だけ `true`
 
@@ -55,14 +55,16 @@ npm start
 
 ## 5. Caddy reverse proxy
 
-アプリケーションは `/web` を basename として動作します。Caddy は URI prefix を削除せず、そのまま Node.js サーバーへ転送してください。`handle_path` は prefix を削除するため使用しません。
+アプリケーションの basename は `/web`、正規 URL は `/web/` です。Caddy は `/web` と `/web/*` の両方を Node.js サーバーへ転送し、URI prefix を削除・書き換えしないでください。`handle_path` は prefix を削除するため使用しません。また、Caddy 側で `/web` を `/web/` にリダイレクトしないでください。アプリの index route が末尾スラッシュを正規化し、クエリ文字列を保持します。
 
 ```caddyfile
 ddns.s13e.net {
-    redir /web /web/ 308
-    @web path /web/*
+    @web path /web /web/*
     handle @web {
         reverse_proxy 127.0.0.1:3100
+    }
+    handle {
+        reverse_proxy 127.0.0.1:3001
     }
 }
 ```
@@ -78,7 +80,7 @@ React Router dev server は通常 `127.0.0.1:5173` を使用します。ロー�
   "server": {
     "host": "127.0.0.1",
     "port": 3100,
-    "publicBaseUrl": "http://127.0.0.1:5173/web",
+    "publicBaseUrl": "http://127.0.0.1:5173/web/",
     "cookieSecure": false
   }
 }
