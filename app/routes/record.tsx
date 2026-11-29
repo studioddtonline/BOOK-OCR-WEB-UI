@@ -35,7 +35,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   } catch (error) {
     return data({ error: error instanceof EditError ? error.message : "保存に失敗しました。時間をおいて再試行してください。" }, { status: 400 });
   }
-  return redirect("/web/records/" + id + "?saved=1");
+  return redirect("/records/" + id + "?saved=1");
 }
 
 export default function RecordPage({ loaderData, actionData }: Route.ComponentProps) {
