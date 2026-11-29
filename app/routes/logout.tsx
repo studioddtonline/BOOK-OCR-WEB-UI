@@ -8,11 +8,11 @@ export async function action({ request }: Route.ActionArgs) {
   assertSameOrigin(request, runtime.config);
   const sessionId = readCookie(request);
   if (sessionId) runtime.sessions.revoke(sessionId);
-  return redirect("/web/login", {
+  return redirect("/login", {
     headers: { "Set-Cookie": clearSessionCookie(runtime.config) },
   });
 }
 
 export async function loader() {
-  return redirect("/web/login");
+  return redirect("/login");
 }
