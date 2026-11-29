@@ -34,7 +34,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const id = bookId(params.id);
   try { updateBook(runtime.database, id, await request.formData()); }
   catch (error) { return data({ error: error instanceof EditError ? error.message : "保存に失敗しました。時間をおいて再試行してください。" }, { status: 400 }); }
-  return redirect("/web/books/" + id + "?saved=1");
+  return redirect("/books/" + id + "?saved=1");
 }
 
 export default function BookPage({ loaderData, actionData }: Route.ComponentProps) {
