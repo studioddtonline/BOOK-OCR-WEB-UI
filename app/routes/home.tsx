@@ -41,7 +41,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { query, standard, japanese, standardError, japaneseError, japaneseEnabled, japaneseUnavailable } = loaderData;
+  const { query, result, searchError, japaneseEnabled, japaneseUnavailable } = loaderData;
   return (
     <>
       <header>
@@ -56,39 +56,24 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             <input id="q" name="q" type="search" defaultValue={query} maxLength={500} autoFocus />
             <div className="actions"><button type="submit">検索</button></div>
           </Form>
-          {query ? <p className="meta">検索語: {query}</p> : <p className="meta">通常検索と日本語検索を同時に実行します。</p>}
+          {query ? <p className="meta">検索語: {query}</p> : <p className="meta">通常検索と日本語検索を統合して検索します。</p>}
         </section>
         {query ? (
-          <>
-            <section>
-              <h2>通常検索</h2>
-              {standardError ? <p className="error" role="status">{standardError}</p> : null}
-              {standard ? <p className="meta">{standard.returned} 件</p> : null}
-              {standard?.results.map((hit) => (
-                <article className="result" key={"s-" + hit.id}>
-                  <h3><Link to={"/records/" + hit.id}>{hit.label || "（ラベルなし）"} / {hit.fileName || "（ファイル名なし）"}</Link></h3>
-                  <p className="meta">ID: {hit.id} · {hit.reviewed !== 0 ? "レビュー済み" : "未レビュー"}</p>
-                  <p className="snippet">{hit.snippet}</p>
-                </article>
-              ))}
-              {standard && standard.results.length === 0 ? <p>該当する結果はありません。</p> : null}
-            </section>
-            <section>
-              <h2>日本語検索</h2>
-              {!japaneseEnabled ? <p className="meta">日本語検索は無効です。設定ファイルで有効化できます。</p> : null}
-              {japaneseUnavailable ? <p className="error" role="status">日本語検索を初期化できませんでした。通常検索は引き続き利用できます。</p> : null}
-              {japaneseError ? <p className="error" role="status">{japaneseError}</p> : null}
-              {japanese ? <p className="meta">{japanese.returned} 件 · index: {japanese.index.indexedAt || "不明"}</p> : null}
-              {japanese?.results.map((hit) => (
-                <article className="result" key={"j-" + hit.id}>
-                  <h3><Link to={"/records/" + hit.id}>{hit.label || "（ラベルなし）"} / {hit.fileName || "（ファイル名なし）"}</Link></h3>
-                  <p className="meta">ID: {hit.id} · {hit.reviewed !== 0 ? "レビュー済み" : "未レビュー"} · BM25 {hit.score.toFixed(3)}</p>
-                  <p className="snippet">{hit.snippet}</p>
-                </article>
-              ))}
-              {japanese && japanese.results.length === 0 ? <p>該当する結果はありません。</p> : null}
-            </section>
-          </>
+          <section>
+            <h2>検索結果</h2>
+            {!japaneseEnabled ? <p className="meta">日本語 index は無効です。通常検索で検索しています。</p> : null}
+            {japaneseUnavailable ? <p className="meta">日本語検索を利用できないため、通常検索の結果を表示しています。</p> : null}
+            {searchError ? <p className="error" role="status">{searchError}</p> : null}
+            {result ? <p className="meta">{result.returned} 件</p> : null}
+            {result?.results.map((hit) => (
+              <article className="result" key={hit.id}>
+                <h3><Link to={"/records/" + hit.id}>{hit.label || "（ラベルなし）"} / {hit.fileName || "（ファイル名なし）"}</Link></h3>
+                <p className="meta">ID: {hit.id} · {hit.reviewed !== 0 ? "レビュー済み" : "未レビュー"}</p>
+                <p className="snippet">{hit.snippet}</p>
+              </article>
+            ))}
+            {result && result.results.length === 0 ? <p>該当する結果はありません。</p> : null}
+          </section>
         ) : null}
       </main>
     </>
