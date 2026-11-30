@@ -12,19 +12,32 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") ?? "").trim();
-  if (!query) return { query, standard: null, japanese: null, standardError: null, japaneseError: null, japaneseEnabled: runtime.config.japaneseSearch.enabled, japaneseUnavailable: runtime.japaneseUnavailable };
-  const standardTask = runtime.search.search({ query, limit: runtime.config.search.defaultLimit });
-  const japaneseTask = !runtime.config.japaneseSearch.enabled
-    ? Promise.resolve(null)
-    : runtime.japaneseUnavailable
-      ? Promise.reject(new Error("日本語検索の初期化に失敗しました"))
-      : runtime.search.searchJapanese({ query, mode: "any", limit: runtime.config.japaneseSearch.maxLimit });
-  const [standardResult, japaneseResult] = await Promise.allSettled([standardTask, japaneseTask]);
-  const standard = standardResult.status === "fulfilled" ? standardResult.value : null;
-  const japanese = japaneseResult.status === "fulfilled" ? japaneseResult.value : null;
-  const standardError = standardResult.status === "rejected" ? "通常検索を実行できませんでした。" : null;
-  const japaneseError = japaneseResult.status === "rejected" && !runtime.japaneseUnavailable ? "日本語検索を利用できません（設定・index・Worker の状態を確認してください）。" : null;
-  return { query, standard, japanese, standardError, japaneseError, japaneseEnabled: runtime.config.japaneseSearch.enabled, japaneseUnavailable: runtime.japaneseUnavailable };
+  if (!query) {
+    return {
+      query,
+      result: null,
+      searchError: null,
+      japaneseEnabled: runtime.config.japaneseSearch.enabled,
+      japaneseUnavailable: runtime.japaneseUnavailable,
+    };
+  }
+
+  const japaneseReady = runtime.config.japaneseSearch.enabled
+    ? await runtime.japaneseReady
+    : false;
+  const result = await runtime.search.search({
+    query,
+    limit: runtime.config.search.defaultLimit,
+  }).catch(() => null);
+
+  return {
+    query,
+    result,
+    searchError: result ? null : "検索を実行できませんでした。検索条件と DB の状態を確認してください。",
+    japaneseEnabled: runtime.config.japaneseSearch.enabled,
+    japaneseUnavailable: runtime.japaneseUnavailable ||
+      (runtime.config.japaneseSearch.enabled && !japaneseReady),
+  };
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
