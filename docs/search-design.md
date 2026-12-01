@@ -150,6 +150,18 @@ feasibility spike の結果が出るまでは、AST の正式な追加フィー�
 
 BOOK-OCR-WEB-UI は日本語検索を必須とするため、standard-only 経路で同じ phrase semantics を実現する必要はない。日本語検索が利用できない場合は検索サービス全体を利用不可とし、その状態を UI/API から把握可能にする。
 
+## 4.6 Web UI の日本語検索必須運用
+
+BOOK-OCR-WEB-UI の実運用では日本語検索を常に用意する。日本語検索の利用不能は縮退可能な警告ではなく、検索サービスの利用不可状態とする。
+
+- 起動時に日本語 index、extension、Worker の初期化完了を確認する。準備完了前に検索 API を ready として公開しない。
+- 起動時の初期化失敗、稼働中の Worker 停止、tokenization failure など、日本語検索を継続できない状態では検索 API は利用不可を返す。standard-only fallback は使用しない。
+- UI は「検索サービス利用不可」とその安全な理由（例: 日本語検索 index が見つからない／初期化に失敗した／Worker が停止した）を表示する。内部 stack、SQL、ローカルファイルパス、OCR 本文、認証情報は表示しない。
+- readiness は単なる設定値ではなく、実際に日本語検索が初期化され利用可能であることを示す。状態遷移（starting / ready / unavailable）を consumer が判定できる API 契約を OCR-SEARCH と Web API の境界で定める。
+- 復旧後に自動で ready に戻すか、プロセス再起動を要求するかは、OCR-SEARCH Worker の lifecycle と整合する方式を選び、運用仕様に明記する。
+
+これは BOOK-OCR-WEB-UI consumer の運用要件であり、OCR-SEARCH package の optional Japanese search／standard fallback の一般仕様を変更するものではない。
+
 ## 5. UI の条件編集モデル
 
 基本操作は、利用者が条件を一つずつ追加する方式とする。検索条件を編集してから検索を実行する。入力のたびに自動検索する方式は初期対象としない。
