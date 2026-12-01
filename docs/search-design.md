@@ -177,6 +177,8 @@ OCR-SEARCH の index builder と日本語 Worker を追加確認した結果、�
 
 この案は現行 schema v2 の pre-tokenized FTS5 index を利用できるため、index schema の変更なしで成立する可能性がある。ただし、句読点・空白の除去、Vaporetto の token 境界、FTS5 phrase 構文の相互作用を実 fixture で検証するまでは確定しない。
 
+追加調査では、index builder の searchable-token filter は句読点だけの token を除外する一方、文字・数字を含む token 内の句読点は token 文字列に残すことが分かった。最終的な位置列は FTS5 unicode61 tokenizer が決めるため、「句読点を区切りとして無条件に正規化できる」とはまだ断定しない。fixture では Vaporetto の raw output、filter 後の token list、FTS5 が認識する token sequence、実際の phrase match 結果を段階別に確認する。
+
 受け入れ候補 fixture:
 
 - query "猫 犬" は本文 "猫 犬"、"猫、犬"、"猫。犬"、"猫\\n犬" に一致する。
@@ -237,6 +239,20 @@ const status = search.getJapaneseStatus();
 - status snapshot の取得と検索実行の間に Worker が停止する race はあり得るため、status を確認しただけで検索成功を保証したとは扱わない。search() 自体も strict mode を守る。
 
 status API の正式な名前・型は OCR-SEARCH 側の既存命名規則に合わせて確定する。health endpoint は Web UI server がこの snapshot を読み、Web UI 固有の HTTP status / JSON schema に変換する。OCR-SEARCH 自体に HTTP endpoint は持たせない。
+
+status の状態写像は Worker の実 lifecycle を踏まえて次のようにする。
+
+| 内部 lifecycle | consumer status | 意味 |
+|---|---|---|
+| starting | starting | Worker startup / index validation 中 |
+| ready | ready | Worker が ready handshake を完了 |
+| terminating / backoff | recovering | Worker の再起動処理中 |
+| idle + startup failure pending | recovering | 起動失敗後、次の ready/search demand による bounded retry 待ち |
+| idle + no pending failure | unavailable | Worker が停止中。ready() demand によって再起動可能 |
+| dead | unavailable | startup-error または retry limit 到達。自動回復しない |
+| closed | closed | instance を close 済み |
+
+status は検索要求の成功を保証しない。status 取得後に Worker が停止する race があるため、required mode の search() も個々の失敗を fallback せずエラーにする。ready() は bounded retry を待つが、deterministic startup-error は terminal なのでプロセス設定・index 修正後の再起動を要する。
 
 ## 5. UI の条件編集モデル
 
