@@ -175,7 +175,7 @@ OCR-SEARCH の index builder と日本語 Worker を追加確認した結果、�
 4. phrase term の SQL predicate は日本語 FTS5 index の phrase match を使用する。通常 term の standard predicate を OR で混ぜない。文字列 substring が morphology 上の隣接 token と一致しないケースを誤って拾う可能性があるため。
 5. query token が 0 件の場合は phrase query を拒否するか、明確な no-match とする。空 token list を standard-only search に切り替えてはならない。
 
-この案は現行 schema v2 の pre-tokenized FTS5 index を利用できるため、index schema の変更なしで成立する可能性がある。ただし、句読点・空白の除去、Vaporetto の token 境界、FTS5 phrase 構文の相互作用を実 fixture で検証するまでは確定しない。
+この案は現行 schema v2 の pre-tokenized FTS5 index を利用する。OCR-SEARCH 側では term node の match: "phrase" として実装案を追加し、Vaporetto token を空白連結した FTS5 quoted phrase を生成する。phrase predicate は日本語 FTS5 のみを使い、標準検索 predicate を OR で混ぜない。句読点・空白の除去、Vaporetto の token 境界、FTS5 phrase 構文の相互作用は native extension integration fixture で検証する。実行環境での test 結果はまだ未確認。
 
 追加調査では、index builder の searchable-token filter は句読点だけの token を除外する一方、文字・数字を含む token 内の句読点は token 文字列に残すことが分かった。最終的な位置列は FTS5 unicode61 tokenizer が決めるため、「句読点を区切りとして無条件に正規化できる」とはまだ断定しない。fixture では Vaporetto の raw output、filter 後の token list、FTS5 が認識する token sequence、実際の phrase match 結果を段階別に確認する。
 
@@ -238,7 +238,7 @@ const status = search.getJapaneseStatus();
 - getJapaneseStatus() は副作用のない snapshot を返す。少なくとも status、stable code、retryable を含め、内部 Error object、stack、path、SQL は返さない。status は starting / ready / recovering / unavailable / closed を基本とする。
 - status snapshot の取得と検索実行の間に Worker が停止する race はあり得るため、status を確認しただけで検索成功を保証したとは扱わない。search() 自体も strict mode を守る。
 
-status API の正式な名前・型は OCR-SEARCH 側の既存命名規則に合わせて確定する。health endpoint は Web UI server がこの snapshot を読み、Web UI 固有の HTTP status / JSON schema に変換する。OCR-SEARCH 自体に HTTP endpoint は持たせない。
+OCR-SEARCH 側の実装案は getJapaneseStatus() に確定した。戻り値は { state, code, retryable }、未設定時は null。Web UI server はこの snapshot を読み、Web UI 固有の HTTP status / JSON schema に変換する。OCR-SEARCH 自体に HTTP endpoint は持たせない。
 
 status の状態写像は Worker の実 lifecycle を踏まえて次のようにする。
 
@@ -348,7 +348,7 @@ OCR-SEARCH は計測と構造化診断データの生成を担当し、request I
 
 詳細実装仕様に進む前に、少なくとも次を確定する。
 
-1. フレーズ一致: 上記の語順・隣接性・区切り正規化方針を Japanese-index-enabled 経路で実現できるか。
+1. フレーズ一致: Japanese-index-enabled 経路の実装と fixture は追加済み。Vaporetto native extension を含むローカル test で句読点・空白・助詞・複合語の実際の一致集合を確認する。
 2. 引用符構文: ASCII / 全角引用符、エスケープ、空フレーズ、不正な引用符の扱い。
 3. term の意味: 空白を含まない通常 term の分割・トークン化と、フレーズの境界。
 4. Boolean UI: 初期 UI でグループ化操作を提供するか、後続段階にするか。
@@ -363,8 +363,10 @@ OCR-SEARCH は計測と構造化診断データの生成を担当し、request I
 
 ## 12. 次の作業段階と実装へ進む前の原則
 
-次の作業段階は OCR-SEARCH の API 拡張設計と小規模な phrase feasibility spike である。required mode と readiness/status は上記契約案を基準に具体化する。phrase は既存 pre-tokenized FTS5 index に対する Vaporetto token sequence の phrase match を試作し、fixture で区切り正規化と隣接性を検証する。並行して summary / detail diagnostics のデータ契約と計測境界を確定する。
+OCR-SEARCH 側では required mode / readiness-status と phrase AST / FTS5 phrase compiler の実装案を別々の Draft PR にまとめた（PR #10、PR #11）。PR #11 は PR #10 を base とする stacked PR。いずれも build / test は未実行で、ローカル検証待ちである。
 
-この文書は設計方針を記録するものであり、これだけを根拠に BOOK-OCR-WEB-UI の実装を開始しない。OCR-SEARCH の strict mode、readiness/status、phrase、diagnostics の API とテストを先に整備し、その後 Web UI の詳細実装仕様と受け入れテストを作成する。
+次の設計段階は diagnostics のデータ契約を確定すること。summary / detail の schema、計測境界、request ID の受け渡し、並列 request の分離、redaction、best-effort の失敗扱いを具体化する。
+
+この文書は設計方針を記録するものであり、これだけを根拠に BOOK-OCR-WEB-UI の実装を開始しない。OCR-SEARCH の strict mode / readiness-status と phrase の Draft PR をローカル検証・修正した後、diagnostics の API とテストを整備する。その後 BOOK-OCR-WEB-UI の詳細実装仕様と受け入れテストを作成する。
 
 実装は小さな段階に分け、OCR-SEARCH の検索意味と API を先に検証し、その後 BOOK-OCR-WEB-UI の JSON API と UI を接続する。ユーザー環境での `npm ci`、build、test はユーザーが実行する。
