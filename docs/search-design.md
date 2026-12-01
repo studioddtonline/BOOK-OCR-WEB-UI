@@ -129,7 +129,7 @@ JSON AST では、通常 term と phrase term を区別する明示的な match 
 2. Vaporetto token sequence を利用し、語順・隣接性を保つ検索 predicate を実現できるか検証する。
 3. OCR 改行、全角空白、句読点、助詞、活用語、複合語、OCR 誤認識を含む fixture を作成する。
 4. 既存 term 検索の semantics と結果順（現在の unified API は `id ASC`）を変更しない回帰テストを追加する。
-5. 日本語検索が初期化できない場合に Web UI が検索を利用不可と判定できるよう、OCR-SEARCH の readiness／health 情報の公開方法を調査する。既存 API で判定できない場合は、最小限の状態公開 API を追加する案を検討する。
+5. required mode で日本語検索の初期化・稼働状態を consumer が判定できるよう、OCR-SEARCH の readiness/status API を設計する。
 
 feasibility spike の結果が出るまでは、AST の正式な追加フィールド、quote parser の構文、phrase の内部 SQL を確定しない。standard-only 経路で phrase semantics を実現する検証は不要とする。
 
@@ -168,6 +168,39 @@ BOOK-OCR-WEB-UI の実運用では日本語検索を常に用意する。日本�
 
 これは BOOK-OCR-WEB-UI consumer の運用要件であり、OCR-SEARCH package の optional Japanese search／standard fallback の既定動作は維持する。required mode を明示的に選んだ consumer に限り strict behavior とする。
 
+### 4.7 OCR-SEARCH required mode / readiness の API 契約案
+
+既存 API の後方互換性を維持しつつ、consumer が strict mode を選べる形にする。
+
+初期 API 案:
+
+```ts
+const search = new OcrSearch({
+  database,
+  japanese: {
+    indexPath,
+    extensionPath,
+    busyTimeoutMs: 500,
+    required: true,
+  },
+});
+
+await search.ready(signal);
+const status = search.getJapaneseStatus();
+```
+
+- required は false / 未指定が既定値。既存 consumer の optional + fallback 動作を維持する。
+- required: true では japanese option 自体が必須。省略時は constructor で設定エラーにする。
+- constructor はファイル存在・DB attach・schema validation・Worker 作成など同期的に判定できる失敗を握りつぶさず、安定した SearchUnavailableError として通知する。
+- Worker 内の extension load、index metadata 検証、Vaporetto probe を含む非同期初期化は ready() が完了条件とする。
+- ready() は Worker が ready になるまで resolve しない。起動中・bounded retry 中は待機し、再試行上限到達または回復不能時は reject する。
+- required mode の search() は各 term の tokenization、Worker request、Japanese FTS SQL 実行のいずれかが失敗した場合、standard-only で再試行せず SearchUnavailableError / SearchWorkerError を返す。
+- Worker の一時停止・再起動中に status を recovering とし、検索 API は利用不可応答にする。Worker が再び ready になった後は検索を再開できる。closed は終端状態。
+- getJapaneseStatus() は副作用のない snapshot を返す。少なくとも status、stable code、retryable を含め、内部 Error object、stack、path、SQL は返さない。status は starting / ready / recovering / unavailable / closed を基本とする。
+- status snapshot の取得と検索実行の間に Worker が停止する race はあり得るため、status を確認しただけで検索成功を保証したとは扱わない。search() 自体も strict mode を守る。
+
+status API の正式な名前・型は OCR-SEARCH 側の既存命名規則に合わせて確定する。health endpoint は Web UI server がこの snapshot を読み、Web UI 固有の HTTP status / JSON schema に変換する。OCR-SEARCH 自体に HTTP endpoint は持たせない。
+
 ## 5. UI の条件編集モデル
 
 基本操作は、利用者が条件を一つずつ追加する方式とする。検索条件を編集してから検索を実行する。入力のたびに自動検索する方式は初期対象としない。
@@ -204,7 +237,7 @@ UI の編集途中状態と、API に送る検証済み AST は分離する。�
 診断情報の候補:
 
 - 入力 AST と検証・正規化後 AST
-- 検索モード（通常 / 日本語 / fallback）
+- 検索モード（standard-only / standard + Japanese）。required mode では fallback が起きた場合、検索結果を返さずエラーとする。
 - term ごとの処理内容、必要に応じて形態素解析結果
 - AND / OR / NOT の構築結果
 - クエリ構築の段階と各段階の処理時間
@@ -220,6 +253,15 @@ SQL 全文やパラメーターの常時出力は必須としない。まず AST
 診断 JSON の schema、level、request ID の形式、計測範囲、ログの保持方針は未確定。
 
 現行の公開 API（src/index.ts、src/ocr-search.ts、src/standard-search.ts）には共通 diagnostics / trace contract は公開されていない。現時点で検索結果は results、returned、offset、limit、nextAfterId を持つ。diagnostics は既存 result の通常利用を壊さない optional field または別 API として設計する。
+
+診断の実行制御は次の契約を基本とする。
+
+- OCR-SEARCH の search request に diagnostics level を指定できる API を設ける場合でも、既定値は off とする。
+- BOOK-OCR-WEB-UI server は設定で許可された場合だけ diagnostics を OCR-SEARCH に要求する。ブラウザー入力から直接 diagnostics level を昇格させない。
+- request ID は Web UI server が発行し、diagnostics context に渡す。OCR-SEARCH は同じ ID を記録・返却するが、HTTP correlation ID の生成主体にはならない。
+- 診断の生成は検索実行と同じ request scope に限定し、グローバル mutable な「直近の SQL」などの共有状態を使わない。並列 request の診断が混ざらないことをテストする。
+- SQL template と bind parameters は detail のみ。bind parameters は値を無条件に公開せず、型・長さ・安全な分類を基本にし、必要な値のみ明示 allowlist で出す。OCR query 自体も個人情報を含み得るため、summary の AST / tokens も server-side only または明示的な運用許可の対象とする。
+- diagnostics の失敗によって検索結果や検索可用性を失敗させない。診断は best-effort とし、計測不能時は diagnostics error code のみ記録する。
 
 診断は次の二段階を候補とする。
 
@@ -263,6 +305,8 @@ OCR-SEARCH は計測と構造化診断データの生成を担当し、request I
 8. 診断: summary / detail の JSON schema、計測境界、SQL / bind parameter の redaction と公開条件。
 9. スコアリングとページネーション: 順位方式、cursor / offset、件数情報。
 10. OCR-SEARCH の API / package version と BOOK-OCR-WEB-UI の導入順序・互換性。
+11. required mode の status snapshot と HTTP readiness 応答の状態・エラー code 対応表。
+12. diagnostics の保存・表示場所（server log / developer-only response）と保持期間。
 
 ## 12. 次の作業段階と実装へ進む前の原則
 
