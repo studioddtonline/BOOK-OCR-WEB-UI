@@ -187,7 +187,7 @@ OCR-SEARCH の index builder と日本語 Worker を追加確認した結果、�
 - AND / OR / NOT の子として phrase term を含めても、既存 Boolean AST の評価・NOT の全 eligible rows semantics を維持する。
 - phrase term は positive snippet term として扱う。snippet のハイライト位置が phrase を正確に表現できない場合は、既存 snippet 仕様を維持するか phrase-aware snippet を別途設計する。
 
-初期 JSON UI は phrase を構造化 AST として送る。生文字列の引用符 parser は初期必須要件にしない。UI が引用符を独自解析するのではなく、phrase mode を明示した AST node を生成する。後日、検索式を直接入力する機能を追加する場合は OCR-SEARCH に parser を追加し、同じ AST semantics に変換する。
+初期 JSON UI は phrase を構造化 AST として送る。生文字列の引用符 parser は初期必須要件にしない。UI が引用符を独自解析するのではなく、phrase mode を明示した AST node を生成する。後日、検索式を直接入力する機能を追加する場合は OCR-SEARCH に parser を追加し、同じ AST semantics に変換する。 OCR-SEARCH 側では term node の `match: "phrase"` として表現する。phrase term は instance の required 設定にかかわらず日本語 index を必須とし、未設定・利用不能時は標準検索へ fallback せず SearchUnavailableError とする。
 
 ## 4.6 Web UI の日本語検索必須運用
 
