@@ -150,6 +150,19 @@ feasibility spike の結果が出るまでは、AST の正式な追加フィー�
 
 BOOK-OCR-WEB-UI は日本語検索を必須とするため、standard-only 経路で同じ phrase semantics を実現する必要はない。日本語検索が利用できない場合は検索サービス全体を利用不可とし、その状態を UI/API から把握可能にする。
 
+### 4.9 追加ソース調査で判明した制約
+
+現行 OCR-SEARCH の実装とテストをさらに確認した。
+
+- 日本語 index は schema v2 の contentless FTS5、tokenizer は unicode61。index builder は OCR 本文を Vaporetto で分割し、文字または数字を含む token を空白連結して格納する。
+- 現行 Worker は query も Vaporetto で分割し、同じ searchable-token filter を適用する。
+- query-compiler.ts は現状、token を OR で連結するため、語順・隣接性を満たす phrase semantics ではない。
+- 句読点だけの独立 token は filter で落ちる。一方、文字・数字と句読点が同一 token に含まれる場合は token 全体を保持する。最終的な FTS5 token 列は unicode61 の tokenizer に依存するため、句読点正規化を Vaporetto output だけから推定しない。
+- FTS5 phrase query は index 側の unicode61 token sequence に対して評価される。query 側で各 Vaporetto token を個別に quote して空白連結する案は有力だが、punctuation / full-width punctuation / whitespace / emoji を含む fixture で index token sequence と照合する必要がある。
+- 既存 Worker lifecycle は starting / ready / idle / terminating / backoff / dead / closed を内部管理し、startup retry は bounded。startup-error は terminal として扱われ、自動 restart loop に入らない。ready() は ready 待機と bounded recovery demand を提供する。
+- したがって consumer status は repository 内部 lifecycle をそのまま公開せず、starting / ready / recovering / unavailable / closed に写像する。特に idle は demand がなく Worker が停止している場合もあるため、単純に unavailable と同一視しない。次の ready() が起動 demand を作る既存設計との整合を取る。
+- 現行 OcrSearch は constructor で日本語 index attach／Worker 作成に失敗しても optional mode として標準検索を維持する。また search() は日本語 tokenization が失敗すると日本語条件を外して標準検索へ進む。required mode はこの両方を制御する facade 層の変更が必要。
+
 ### 4.8 phrase 検索の実装候補（ソース調査に基づく）
 
 OCR-SEARCH の index builder と日本語 Worker を追加確認した結果、現行 index は OCR 本文を Vaporetto で分かち書きし、検索可能 token（文字・数字を含む token）を空白区切りで contentless FTS5 に格納している。検索時も Vaporetto token 化した token list を Worker から返し、現行実装ではそれらを OR 結合している。
