@@ -133,6 +133,21 @@ feasibility spike の結果が出るまでは、AST の正式な追加フィー�
 
 引用符構文については ASCII double quote を初期候補とする。全角引用符、エスケープ、空フレーズ、不正な引用符の扱いは parser の仕様として別途定義する。UI は引用符を除去せず、文字列構文を採用する場合の解析は OCR-SEARCH に一元化する。
 
+### 4.5 現行 OCR-SEARCH ソース確認結果（2026-12-01）
+
+現行 `main` の公開ソースを確認した範囲では、次の実装になっている。
+
+- `QueryNode` は `term` / `and` / `or` / `not` のみ。phrase node は存在しない。
+- `parseSearchQuery(string)` は trim 後の文字列全体を単一 `term` として扱う。引用符構文の parser ではない。
+- `compileQuery()` は各 term について標準検索 predicate を生成し、日本語 token が渡された場合は日本語 FTS rowid predicate と OR 結合する。
+- 標準検索は 1〜2 Unicode code points で `instr()`、それ以上で trigram FTS5 phrase predicate を使う。
+- 日本語 Worker は Vaporetto で query を token 化し、文字・数字を含まない token を検索 token から除外する。現在の統合検索では各 token を OR 結合する。
+- 日本語 Worker は Japanese index が設定された場合にのみ初期化される。Japanese index を使わない standard-only 経路では Vaporetto tokenizer は利用されない。
+
+したがって、既存の term predicate に quote を渡すだけでは、語順・隣接性・句読点正規化を含む phrase semantics を実現できない。日本語 Worker の token list を単純に OR する方式も phrase semantics にはならない。phrase 専用の AST 表現、token sequence、SQL predicate の設計が必要である。
+
+特に standard-only 経路には Vaporetto tokenization がないため、Japanese-index-enabled 経路と同じ意味をどう実現するかが feasibility spike の主要論点となる。現時点で実装可能性を確定したとは扱わない。
+
 ## 5. UI の条件編集モデル
 
 基本操作は、利用者が条件を一つずつ追加する方式とする。検索条件を編集してから検索を実行する。入力のたびに自動検索する方式は初期対象としない。
@@ -183,6 +198,8 @@ SQL 全文やパラメーターの常時出力は必須としない。まず AST
 診断はサーバー側で明示的に許可された場合だけ有効にする。クライアントからの debug 指定だけで SQL や内部情報を無条件に公開しない。通常運用では無効を既定とする。OCR 本文、認証情報、ローカルパス、機密性のあるバインド値を不用意にログ・レスポンスへ含めない。エラー時は安全なエラー情報と request ID / 処理段階を返し、内部詳細はサーバーログと照合できるようにする。
 
 診断 JSON の schema、level、request ID の形式、計測範囲、ログの保持方針は未確定。
+
+現時点で確認した OCR-SEARCH の公開 README / 設計資料 / query compiler / Japanese Worker には、利用者向けの共通 diagnostics / trace response contract は記載されていない。実装に存在しないと断定はせず、詳細設計前に公開 API と内部実装を追加調査する。診断機能を追加する場合も、検索結果 schema と分離した opt-in の設計にする。
 
 ## 9. セキュリティ・運用上の原則
 
