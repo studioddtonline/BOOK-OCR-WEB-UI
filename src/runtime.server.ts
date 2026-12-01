@@ -72,7 +72,6 @@ export function getRuntime(): Runtime {
           indexPath: auth.config.japaneseSearch.indexPath!,
           extensionPath: auth.config.japaneseSearch.extensionPath!,
           busyTimeoutMs: auth.config.japaneseSearch.busyTimeoutMs,
-          maxLimit: auth.config.japaneseSearch.maxLimit,
           maxPendingRequests: auth.config.japaneseSearch.maxPendingRequests,
         },
       } : {}),
