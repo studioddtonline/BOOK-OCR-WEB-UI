@@ -150,6 +150,30 @@ feasibility spike の結果が出るまでは、AST の正式な追加フィー�
 
 BOOK-OCR-WEB-UI は日本語検索を必須とするため、standard-only 経路で同じ phrase semantics を実現する必要はない。日本語検索が利用できない場合は検索サービス全体を利用不可とし、その状態を UI/API から把握可能にする。
 
+### 4.8 phrase 検索の実装候補（ソース調査に基づく）
+
+OCR-SEARCH の index builder と日本語 Worker を追加確認した結果、現行 index は OCR 本文を Vaporetto で分かち書きし、検索可能 token（文字・数字を含む token）を空白区切りで contentless FTS5 に格納している。検索時も Vaporetto token 化した token list を Worker から返し、現行実装ではそれらを OR 結合している。
+
+この構造なら、phrase の初期実装候補は次のとおり。
+
+1. QueryNode の term に match: "phrase" を追加する。既存の term は従来どおり通常検索とし、既定 semantics を変えない。
+2. phrase term の value 全体を Vaporetto で token 化し、検索可能 token の順序を維持する。
+3. token が複数ある場合、token を順番に並べた FTS5 phrase query（例: 引用・escape 済み token を空白で連結した quoted phrase）を作る。単純な OR にはしない。
+4. phrase term の SQL predicate は日本語 FTS5 index の phrase match を使用する。通常 term の standard predicate を OR で混ぜない。文字列 substring が morphology 上の隣接 token と一致しないケースを誤って拾う可能性があるため。
+5. query token が 0 件の場合は phrase query を拒否するか、明確な no-match とする。空 token list を standard-only search に切り替えてはならない。
+
+この案は現行 schema v2 の pre-tokenized FTS5 index を利用できるため、index schema の変更なしで成立する可能性がある。ただし、句読点・空白の除去、Vaporetto の token 境界、FTS5 phrase 構文の相互作用を実 fixture で検証するまでは確定しない。
+
+受け入れ候補 fixture:
+
+- query "猫 犬" は本文 "猫 犬"、"猫、犬"、"猫。犬"、"猫\\n犬" に一致する。
+- query "猫 犬" は本文 "猫と犬"、"犬と猫"、"猫犬" に一致しない（最後のケースは Vaporetto が本文をどう分割するかを確認して確定）。
+- 句読点のみの token、emoji 等の searchable token を持たない入力は validation error とする。
+- AND / OR / NOT の子として phrase term を含めても、既存 Boolean AST の評価・NOT の全 eligible rows semantics を維持する。
+- phrase term は positive snippet term として扱う。snippet のハイライト位置が phrase を正確に表現できない場合は、既存 snippet 仕様を維持するか phrase-aware snippet を別途設計する。
+
+初期 JSON UI は phrase を構造化 AST として送る。生文字列の引用符 parser は初期必須要件にしない。UI が引用符を独自解析するのではなく、phrase mode を明示した AST node を生成する。後日、検索式を直接入力する機能を追加する場合は OCR-SEARCH に parser を追加し、同じ AST semantics に変換する。
+
 ## 4.6 Web UI の日本語検索必須運用
 
 BOOK-OCR-WEB-UI の実運用では日本語検索を常に用意する。日本語検索の利用不能は縮退可能な警告ではなく、検索サービスの利用不可状態とする。
@@ -310,7 +334,7 @@ OCR-SEARCH は計測と構造化診断データの生成を担当し、request I
 
 ## 12. 次の作業段階と実装へ進む前の原則
 
-次の作業段階は OCR-SEARCH の API 拡張設計である。第一に required mode と readiness/status の契約を定め、Web UI が standard-only fallback を確実に禁止できるようにする。第二に Japanese-index-enabled 経路だけを対象に phrase semantics の feasibility spike を行う。第三に summary / detail diagnostics のデータ契約と計測境界を定める。
+次の作業段階は OCR-SEARCH の API 拡張設計と小規模な phrase feasibility spike である。required mode と readiness/status は上記契約案を基準に具体化する。phrase は既存 pre-tokenized FTS5 index に対する Vaporetto token sequence の phrase match を試作し、fixture で区切り正規化と隣接性を検証する。並行して summary / detail diagnostics のデータ契約と計測境界を確定する。
 
 この文書は設計方針を記録するものであり、これだけを根拠に BOOK-OCR-WEB-UI の実装を開始しない。OCR-SEARCH の strict mode、readiness/status、phrase、diagnostics の API とテストを先に整備し、その後 Web UI の詳細実装仕様と受け入れテストを作成する。
 
