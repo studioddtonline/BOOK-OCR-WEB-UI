@@ -121,7 +121,7 @@ JSON AST では、通常 term と phrase term を区別する明示的な match 
 - 標準 index は trigram FTS5 による文字列検索。
 - 日本語 index は Vaporetto で事前分かち書きした token を FTS5 に格納する。
 - 日本語検索の query token は現行仕様で OR 結合される。これは phrase の順序・隣接性を保証しない。
-- 日本語 index は optional であり、未設定・初期化失敗時は standard-only に fallback する。
+- OCR-SEARCH package の一般仕様では日本語 index は optional であり、未設定・初期化失敗時は standard-only に fallback する。BOOK-OCR-WEB-UI は後述の必須モードを利用し、この fallback を許可しない。
 
 そのため、OCR-SEARCH 側では日本語 index／Vaporetto tokenizer が利用可能な経路だけを対象に phrase の実現性を検証する。
 
@@ -154,13 +154,19 @@ BOOK-OCR-WEB-UI は日本語検索を必須とするため、standard-only 経�
 
 BOOK-OCR-WEB-UI の実運用では日本語検索を常に用意する。日本語検索の利用不能は縮退可能な警告ではなく、検索サービスの利用不可状態とする。
 
-- 起動時に日本語 index、extension、Worker の初期化完了を確認する。準備完了前に検索 API を ready として公開しない。
-- 起動時の初期化失敗、稼働中の Worker 停止、tokenization failure など、日本語検索を継続できない状態では検索 API は利用不可を返す。standard-only fallback は使用しない。
-- UI は「検索サービス利用不可」とその安全な理由（例: 日本語検索 index が見つからない／初期化に失敗した／Worker が停止した）を表示する。内部 stack、SQL、ローカルファイルパス、OCR 本文、認証情報は表示しない。
-- readiness は単なる設定値ではなく、実際に日本語検索が初期化され利用可能であることを示す。状態遷移（starting / ready / unavailable）を consumer が判定できる API 契約を OCR-SEARCH と Web API の境界で定める。
-- 復旧後に自動で ready に戻すか、プロセス再起動を要求するかは、OCR-SEARCH Worker の lifecycle と整合する方式を選び、運用仕様に明記する。
+現行 OCR-SEARCH API には Web UI の要件を満たさない点がある。OcrSearch constructor は index attach／Worker 作成の失敗を捕捉して standard-only に続行し、search() は tokenization 失敗や日本語検索 SQL の失敗時に標準検索へ fallback する。japaneseEnabled は index attach と Worker 作成を示すだけで、Worker の ready 完了を保証しない。ready() は Worker readiness を待てるが、現状の fallback 動作を無効にはしない。
 
-これは BOOK-OCR-WEB-UI consumer の運用要件であり、OCR-SEARCH package の optional Japanese search／standard fallback の一般仕様を変更するものではない。
+このため、Web UI が日本語検索を必須にできるよう、OCR-SEARCH に strict / required mode を追加する方針とする。
+
+- API 案: japanese option に required: true を指定する。required が true の場合、index／extension 不在、attach／validation 失敗、Worker startup failure、tokenization failure、Worker runtime failure、日本語 FTS query failure を検索失敗として扱い、standard-only fallback を禁止する。
+- required mode では構築時の初期化失敗を握りつぶさない。失敗を安定した SearchUnavailableError（または専用 error code）として consumer に通知する。
+- ready() は実際に Worker が ready になるまで resolve せず、失敗時は reject する。Web UI は startup readiness が成功するまで検索 API を ready にしない。
+- 稼働中の障害も strict mode の検索要求で失敗として返す。Worker の bounded restart が継続中なら starting／recovering、再試行上限到達などで回復不能なら unavailable と区別できる状態情報を公開する。
+- OCR-SEARCH に consumer 向けの状態取得 API（例: getStatus() または read-only status property）を追加する。最低限 starting / ready / recovering / unavailable / closed、安定した code、retryable を返す。内部 stack やローカルパスは status に含めない。
+- UI は「検索サービス利用不可」と安全な理由（例: index 不在／extension 初期化失敗／Worker 起動失敗／Worker 回復中）を表示する。内部 stack、SQL、ローカルファイルパス、OCR 本文、認証情報は表示しない。
+- 復旧後に自動で ready に戻す場合は、status が ready に遷移したことを確認してから API を再び利用可能にする。回復不能状態ではプロセス再起動を案内する。
+
+これは BOOK-OCR-WEB-UI consumer の運用要件であり、OCR-SEARCH package の optional Japanese search／standard fallback の既定動作は維持する。required mode を明示的に選んだ consumer に限り strict behavior とする。
 
 ## 5. UI の条件編集モデル
 
@@ -213,7 +219,14 @@ SQL 全文やパラメーターの常時出力は必須としない。まず AST
 
 診断 JSON の schema、level、request ID の形式、計測範囲、ログの保持方針は未確定。
 
-現時点で確認した OCR-SEARCH の公開 README / 設計資料 / query compiler / Japanese Worker には、利用者向けの共通 diagnostics / trace response contract は記載されていない。実装に存在しないと断定はせず、詳細設計前に公開 API と内部実装を追加調査する。診断機能を追加する場合も、検索結果 schema と分離した opt-in の設計にする。
+現行の公開 API（src/index.ts、src/ocr-search.ts、src/standard-search.ts）には共通 diagnostics / trace contract は公開されていない。現時点で検索結果は results、returned、offset、limit、nextAfterId を持つ。diagnostics は既存 result の通常利用を壊さない optional field または別 API として設計する。
+
+診断は次の二段階を候補とする。
+
+- summary: request ID、検索モード、正規化 AST、term ごとの Vaporetto tokens、SQL compile 時間、DB query 時間、返却件数、終了状態。
+- detail: summary に加え、生成 SQL template、bind parameter の型・値（機密値は redaction）、必要時の EXPLAIN QUERY PLAN。
+
+OCR-SEARCH は計測と構造化診断データの生成を担当し、request ID の生成・認証・診断の有効化判断・外部への公開可否は Web UI server が担当する。診断有効化はサーバー設定で制御し、ブラウザーの request flag だけでは有効化しない。SQL と bind 値は detail level のみとし、OCR 本文・パス・認証情報を含めない。console logger は補助 sink とし、JSON の構造化データを正とする。
 
 ## 9. セキュリティ・運用上の原則
 
@@ -240,21 +253,21 @@ SQL 全文やパラメーターの常時出力は必須としない。まず AST
 
 詳細実装仕様に進む前に、少なくとも次を確定する。
 
-1. フレーズ一致: 上記の語順・隣接性・区切り正規化方針を feasibility spike で実現し、standard-only / Japanese-index-enabled の一致集合を揃えられるか。
+1. フレーズ一致: 上記の語順・隣接性・区切り正規化方針を Japanese-index-enabled 経路で実現できるか。
 2. 引用符構文: ASCII / 全角引用符、エスケープ、空フレーズ、不正な引用符の扱い。
 3. term の意味: 空白を含まない通常 term の分割・トークン化と、フレーズの境界。
 4. Boolean UI: 初期 UI でグループ化操作を提供するか、後続段階にするか。
 5. API: 正式な path、request / response schema、limit、total count、エラー形式。
 6. UI 移行: 現行 SSR / 通常フォーム中心の構成から非同期 JSON UI へ移行する範囲と方法。
 7. 属性条件: 書籍・ページ番号のデータモデル、条件形式、一致規則。
-8. 診断: レベル、JSON schema、コンソール出力、SQL 詳細の公開条件。
+8. 診断: summary / detail の JSON schema、計測境界、SQL / bind parameter の redaction と公開条件。
 9. スコアリングとページネーション: 順位方式、cursor / offset、件数情報。
 10. OCR-SEARCH の API / package version と BOOK-OCR-WEB-UI の導入順序・互換性。
 
 ## 12. 次の作業段階と実装へ進む前の原則
 
-次の作業段階は、OCR-SEARCH の phrase feasibility spike と Boolean / diagnostics の公開 API 調査である。最初に phrase の一致意味論を standard-only と Japanese-index-enabled の双方で実現できるかを小さな fixture で検証する。成立しない場合は検索方式ごとに結果を変える実装を避け、明示的な利用条件または共通の検索方式を再検討する。
+次の作業段階は OCR-SEARCH の API 拡張設計である。第一に required mode と readiness/status の契約を定め、Web UI が standard-only fallback を確実に禁止できるようにする。第二に Japanese-index-enabled 経路だけを対象に phrase semantics の feasibility spike を行う。第三に summary / detail diagnostics のデータ契約と計測境界を定める。
 
-この文書は設計方針を記録するものであり、これだけを根拠に BOOK-OCR-WEB-UI の実装を開始しない。spike の結果と未決事項を整理し、OCR-SEARCH の現行ソース・テスト・公開 API を再確認したうえで、詳細実装仕様と受け入れテストを別途作成する。
+この文書は設計方針を記録するものであり、これだけを根拠に BOOK-OCR-WEB-UI の実装を開始しない。OCR-SEARCH の strict mode、readiness/status、phrase、diagnostics の API とテストを先に整備し、その後 Web UI の詳細実装仕様と受け入れテストを作成する。
 
 実装は小さな段階に分け、OCR-SEARCH の検索意味と API を先に検証し、その後 BOOK-OCR-WEB-UI の JSON API と UI を接続する。ユーザー環境での `npm ci`、build、test はユーザーが実行する。
