@@ -108,7 +108,9 @@ JSON AST では、通常 term と phrase term を区別する明示的な match 
 
 これは単語の出現を単に AND 結合する検索ではなく、順序と隣接性を持つ一つの phrase 条件である。助詞などの文字・語を無視する「近接検索」にはしない。句読点・空白以外の記号を区切りとして扱うかは、実データを使った検証で必要性を確認する。
 
-**意味論の不変条件:** 日本語 index の有無、Worker の起動状態、standard-only fallback によって phrase の意味や一致集合が変わってはならない。これを満たせない場合、検索方式ごとに異なる結果を黙って返すのではなく、phrase 検索を明示的な利用不可エラーにするか、共通意味論を実現できる方式を追加する。
+**Web UI の運用要件:** BOOK-OCR-WEB-UI は日本語検索を必須依存とする。日本語 index／extension／Worker が利用できない場合、standard-only に縮退して検索を継続してはならず、検索サービス全体を利用不可にする。起動時に必須条件を検証し、稼働中に利用不能となった場合も API と UI で状態を示す。利用者が必要とするのは利用不能状態を把握できることであり、standard-only の代替検索を提供する必要はない。
+
+この要件により、phrase semantics の一致集合を standard-only 経路と揃える必要はない。OCR-SEARCH の日本語検索 optional／fallback という package 仕様は維持し、Web UI consumer が日本語検索を必須設定として扱う。
 
 ### 4.4 実装上の制約と検証ゲート
 
@@ -121,15 +123,15 @@ JSON AST では、通常 term と phrase term を区別する明示的な match 
 - 日本語検索の query token は現行仕様で OR 結合される。これは phrase の順序・隣接性を保証しない。
 - 日本語 index は optional であり、未設定・初期化失敗時は standard-only に fallback する。
 
-そのため、実装前に OCR-SEARCH 側で次の feasibility spike を行う。
+そのため、OCR-SEARCH 側では日本語 index／Vaporetto tokenizer が利用可能な経路だけを対象に phrase の実現性を検証する。
 
 1. phrase の canonical normalization（query / OCR 本文双方）を定義し、Unicode whitespace・句読点の扱いをテスト可能にする。
-2. standard-only と Japanese-index-enabled の双方で同じ phrase fixture を検索し、一致 ID 集合が一致する方式を検証する。
-3. Vaporetto token sequence を使う案と、標準 index 上で正規化文字列を照合する案を比較する。どちらか一方だけでしか意味論を満たせない場合は、その制約を API 契約に明記する。
-4. OCR 改行、全角空白、句読点、助詞、活用語、複合語、OCR 誤認識を含む fixture を作成する。
-5. 既存 term 検索の semantics と結果順（現在の unified API は `id ASC`）を変更しない回帰テストを追加する。
+2. Vaporetto token sequence を利用し、語順・隣接性を保つ検索 predicate を実現できるか検証する。
+3. OCR 改行、全角空白、句読点、助詞、活用語、複合語、OCR 誤認識を含む fixture を作成する。
+4. 既存 term 検索の semantics と結果順（現在の unified API は `id ASC`）を変更しない回帰テストを追加する。
+5. 日本語検索が初期化できない場合に Web UI が検索を利用不可と判定できるよう、OCR-SEARCH の readiness／health 情報の公開方法を調査する。既存 API で判定できない場合は、最小限の状態公開 API を追加する案を検討する。
 
-feasibility spike の結果が出るまでは、AST の正式な追加フィールド、quote parser の構文、phrase の内部 SQL を確定しない。特に日本語 index が無い場合に Vaporetto を新たに起動する案は、起動時間・メモリー消費と optional index の設計意図に照らして評価する。
+feasibility spike の結果が出るまでは、AST の正式な追加フィールド、quote parser の構文、phrase の内部 SQL を確定しない。standard-only 経路で phrase semantics を実現する検証は不要とする。
 
 引用符構文については ASCII double quote を初期候補とする。全角引用符、エスケープ、空フレーズ、不正な引用符の扱いは parser の仕様として別途定義する。UI は引用符を除去せず、文字列構文を採用する場合の解析は OCR-SEARCH に一元化する。
 
@@ -146,7 +148,7 @@ feasibility spike の結果が出るまでは、AST の正式な追加フィー�
 
 したがって、既存の term predicate に quote を渡すだけでは、語順・隣接性・句読点正規化を含む phrase semantics を実現できない。日本語 Worker の token list を単純に OR する方式も phrase semantics にはならない。phrase 専用の AST 表現、token sequence、SQL predicate の設計が必要である。
 
-特に standard-only 経路には Vaporetto tokenization がないため、Japanese-index-enabled 経路と同じ意味をどう実現するかが feasibility spike の主要論点となる。現時点で実装可能性を確定したとは扱わない。
+BOOK-OCR-WEB-UI は日本語検索を必須とするため、standard-only 経路で同じ phrase semantics を実現する必要はない。日本語検索が利用できない場合は検索サービス全体を利用不可とし、その状態を UI/API から把握可能にする。
 
 ## 5. UI の条件編集モデル
 
