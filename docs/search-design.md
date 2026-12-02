@@ -285,43 +285,110 @@ UI の編集途中状態と、API に送る検証済み AST は分離する。�
 
 ## 8. 検索診断・トレース
 
-検索動作の調査を容易にするため、OCR-SEARCH に検索診断情報を生成する共通の仕組みを設ける方向とする。Boolean 検索専用ではなく、通常検索・日本語検索・将来の属性フィルターやスコアリングにも使えるものとする。
+検索診断は通常検索・日本語検索・将来の属性フィルターやスコアリングに共通する、request-scoped な構造化データとする。検索結果の意味・順序・可用性には影響させない。
 
-診断情報の候補:
+### 8.1 有効化と責務
 
-- 入力 AST と検証・正規化後 AST
-- 検索モード（standard-only / standard + Japanese）。required mode では fallback が起きた場合、検索結果を返さずエラーとする。
-- term ごとの処理内容、必要に応じて形態素解析結果
-- AND / OR / NOT の構築結果
-- クエリ構築の段階と各段階の処理時間
-- 結果件数、検索実行時間
-- 必要な場合の SQL テンプレート、バインドパラメーター、実行計画
+- OCR-SEARCH の診断 level は `off`（既定）、`summary`、`detail` の三段階とする。
+- BOOK-OCR-WEB-UI server は設定と運用者権限に基づいて level を決定する。ブラウザーから送られた debug / diagnostics flag だけで level を昇格させない。
+- Web UI server が request ID を発行し、検索 request の診断 context として OCR-SEARCH に渡す。OCR-SEARCH は受け取った ID をその request の診断に引き継ぐ。OCR-SEARCH は ID の生成主体にならない。
+- 診断は検索呼び出しごとの context に閉じる。module global、singleton の「直近の SQL」等の mutable state は使わない。
+- OCR-SEARCH は計測・診断データ生成を担当する。認証、level の許可判断、HTTP correlation header、外部公開可否、ログ保持は Web UI server の責務とする。
+- 診断を要求しない通常の検索では、診断用データの生成・SQL explain・追加 DB query を実行しない。
 
-SQL 全文やパラメーターの常時出力は必須としない。まず AST・検索方式・トークン化・クエリ構築・処理時間を追えることを重視する。SQL / EXPLAIN QUERY PLAN は必要時の詳細診断として扱う。
+### 8.2 共通 schema
 
-診断情報の受け渡し先は JSON レスポンスを第一候補とし、サーバーコンソール出力も補助的に検討する。ブラウザーの `console.debug()` は送受信内容を確認する補助とし、OCR-SEARCH 内部の処理を UI 側で推測して記録する代替にはしない。
+診断を有効にした検索結果には、既存の検索結果フィールドを変更せず、optional な `diagnostics` object を追加する。診断を無効にした場合はこの field を省略する。
 
-診断はサーバー側で明示的に許可された場合だけ有効にする。クライアントからの debug 指定だけで SQL や内部情報を無条件に公開しない。通常運用では無効を既定とする。OCR 本文、認証情報、ローカルパス、機密性のあるバインド値を不用意にログ・レスポンスへ含めない。エラー時は安全なエラー情報と request ID / 処理段階を返し、内部詳細はサーバーログと照合できるようにする。
+共通 envelope:
 
-診断 JSON の schema、level、request ID の形式、計測範囲、ログの保持方針は未確定。
+```ts
+type SearchDiagnostics = {
+  schemaVersion: 1;
+  requestId: string;
+  level: "summary" | "detail";
+  outcome: "success" | "error";
+  mode: "standard-only" | "standard+japanese" | "unknown";
+  stages: {
+    parse: StageDiagnostic;
+    tokenize: StageDiagnostic;
+    compile: StageDiagnostic;
+    database: StageDiagnostic;
+  };
+  counts: {
+    astNodes: number | null;
+    terms: number | null;
+    phraseTerms: number | null;
+    tokens: number | null;
+    returned: number | null;
+  };
+  totalDurationMs: number;
+  detail?: SearchDiagnosticsDetail;
+};
 
-現行の公開 API（src/index.ts、src/ocr-search.ts、src/standard-search.ts）には共通 diagnostics / trace contract は公開されていない。現時点で検索結果は results、returned、offset、limit、nextAfterId を持つ。diagnostics は既存 result の通常利用を壊さない optional field または別 API として設計する。
+type StageDiagnostic = {
+  outcome: "success" | "error" | "skipped";
+  durationMs: number | null;
+  code?: string;
+};
 
-診断の実行制御は次の契約を基本とする。
+type SearchDiagnosticsDetail = {
+  sqlTemplate: string | null;
+  bindParameters: Array<{
+    index: number;
+    type: "null" | "integer" | "real" | "text" | "blob" | "unknown";
+    length?: number;
+  }> | null;
+};
+```
 
-- OCR-SEARCH の search request に diagnostics level を指定できる API を設ける場合でも、既定値は off とする。
-- BOOK-OCR-WEB-UI server は設定で許可された場合だけ diagnostics を OCR-SEARCH に要求する。ブラウザー入力から直接 diagnostics level を昇格させない。
-- request ID は Web UI server が発行し、diagnostics context に渡す。OCR-SEARCH は同じ ID を記録・返却するが、HTTP correlation ID の生成主体にはならない。
-- 診断の生成は検索実行と同じ request scope に限定し、グローバル mutable な「直近の SQL」などの共有状態を使わない。並列 request の診断が混ざらないことをテストする。
-- SQL template と bind parameters は detail のみ。bind parameters は値を無条件に公開せず、型・長さ・安全な分類を基本にし、必要な値のみ明示 allowlist で出す。OCR query 自体も個人情報を含み得るため、summary の AST / tokens も server-side only または明示的な運用許可の対象とする。
-- diagnostics の失敗によって検索結果や検索可用性を失敗させない。診断は best-effort とし、計測不能時は diagnostics error code のみ記録する。
+- 時間は単調時計を使って計測し、ミリ秒の数値で返す。未実行・計測不能な段階は `durationMs: null` とする。実行されなかった段階は `outcome: "skipped"` とする。
+- `mode` は実際に実行した検索経路を示す。検索開始前など確定できない失敗では `unknown` とする。required Japanese mode で失敗した場合、standard-only と偽って記録しない。
+- `counts` は安全な集計値に限定する。取得できなかった値は `null` とする。NOT や複合 AST を含む場合の `terms` は AST 内の term node 総数、`phraseTerms` はそのうち phrase term の数とする。
+- `tokens` は tokenize 段階で生成した検索可能 token の総数のみとし、token 文字列や term ごとの対応関係は含めない。
+- `returned` は検索 API が返した件数であり、DB 内の総一致件数を意味しない。
+- `code` は安定した機械可読 error code とする。例外 message、stack trace、SQL error text は含めない。
+- `totalDurationMs` は parse 開始から検索処理終了までの時間とする。request queueing や HTTP response serialization は含めず、Web UI server 側で別途計測する。
 
-診断は次の二段階を候補とする。
+### 8.3 Summary と detail の公開範囲
 
-- summary: request ID、検索モード、正規化 AST、term ごとの Vaporetto tokens、SQL compile 時間、DB query 時間、返却件数、終了状態。
-- detail: summary に加え、生成 SQL template、bind parameter の型・値（機密値は redaction）、必要時の EXPLAIN QUERY PLAN。
+**summary** は運用上の処理状況を確認するための情報に限定する。
 
-OCR-SEARCH は計測と構造化診断データの生成を担当し、request ID の生成・認証・診断の有効化判断・外部への公開可否は Web UI server が担当する。診断有効化はサーバー設定で制御し、ブラウザーの request flag だけでは有効化しない。SQL と bind 値は detail level のみとし、OCR 本文・パス・認証情報を含めない。console logger は補助 sink とし、JSON の構造化データを正とする。
+- 含める: request ID、検索 mode、各 stage の outcome / duration / safe error code、AST node / term / phrase / token / returned の件数、total duration。
+- 含めない: raw query、AST の値、検索語、形態素 token の文字列、OCR 本文・snippet、ファイル名・パス、SQL、bind parameter の値、認証・セッション情報。
+
+**detail** は運用者が明示的に許可した場合に限る。summary に加えて次を含める。
+
+- parameter placeholder を保持した SQL template。実値を SQL に埋め込んだ文字列は不可。
+- bind parameter の index / SQLite storage type / 必要な場合の byte または文字数。値そのものは含めない。
+- SQL template にコメント・リテラルとして検索語、OCR 本文、パス、credential 等を埋め込まない。
+
+SQL template も内部 schema や実装を明らかにするため、detail response は通常の browser user に公開しない。Web UI server の operator-only な診断経路または保護された server log に限定する。summary も公開先は Web UI server が認可判断し、検索利用者へ無条件に返さない。
+
+### 8.4 Query plan と追加情報
+
+- `EXPLAIN QUERY PLAN` は summary / detail のいずれにも自動では含めない。
+- query plan は operator-only の明示的な追加 opt-in とし、診断 level とは独立して制御する。
+- query plan 取得は追加 DB work と内部 schema 情報の露出を伴うため、通常検索・通常 diagnostics では実行しない。
+- raw AST、query text、token text が必要な調査は通常 diagnostics schema に追加しない。必要時に限り、ローカル fixture や管理者が管理する再現用データで別途調査する。
+
+### 8.5 エラーと best-effort
+
+- 検索成功後に診断生成・整形・出力が失敗しても、検索結果を失敗に変えない。diagnostics は省略するか、可能な範囲で安全な診断 error code のみを記録する。
+- 検索自体が失敗した場合、呼び出し側が診断を要求していれば、例外に request ID と部分的な stage diagnostics を付与できる設計とする。ただし既存 error type / error code の互換性を壊さず、診断 object の生成失敗で元の検索 error を置き換えない。
+- 失敗 stage は `outcome: "error"` と安定した code を記録する。後続 stage は未実行として `skipped` にする。
+- 診断用の追加処理を検索結果の correctness に関わる処理と共有しない。診断の失敗を理由に fallback 検索を実行してはならない。
+
+### 8.6 並列実行・検証要件
+
+- 同時に複数の search request を実行し、それぞれの request ID、stage timing、counts、SQL template が混ざらないことをテストする。
+- diagnostics off では診断 object が返らず、EXPLAIN や診断専用 DB query が実行されないことを確認する。
+- summary に query / AST / token / OCR / path / bind value が含まれないことを redaction test で確認する。
+- detail に SQL template と parameter metadata は含まれても、bind value が含まれないことを確認する。
+- 診断 serializer を故意に失敗させても、検索成功は成功のまま、検索失敗では元の error が維持されることを確認する。
+- required Japanese mode の失敗が diagnostics 上も error として表現され、standard-only fallback と誤認されないことを確認する。
+- Web UI server は request ID を response header と error response に一貫して設定し、OCR-SEARCH diagnostics の request ID と一致させる。header の正式名称と HTTP error schema は Web UI API 詳細仕様で確定する。
+
 
 ## 9. セキュリティ・運用上の原則
 
@@ -355,17 +422,17 @@ OCR-SEARCH は計測と構造化診断データの生成を担当し、request I
 5. API: 正式な path、request / response schema、limit、total count、エラー形式。
 6. UI 移行: 現行 SSR / 通常フォーム中心の構成から非同期 JSON UI へ移行する範囲と方法。
 7. 属性条件: 書籍・ページ番号のデータモデル、条件形式、一致規則。
-8. 診断: summary / detail の JSON schema、計測境界、SQL / bind parameter の redaction と公開条件。
+8. 診断: 共通 schema と summary / detail の公開範囲は本節で定義。残るのは OCR-SEARCH の具体的な options / error への接続方法、および Web UI の HTTP response / header schema。
 9. スコアリングとページネーション: 順位方式、cursor / offset、件数情報。
 10. OCR-SEARCH の API / package version と BOOK-OCR-WEB-UI の導入順序・互換性。
 11. required mode の status snapshot と HTTP readiness 応答の状態・エラー code 対応表。
-12. diagnostics の保存・表示場所（server log / developer-only response）と保持期間。
+12. diagnostics の保存先・表示経路・保持期間。detail は operator-only とし、query plan は独立した明示 opt-in とする。
 
 ## 12. 次の作業段階と実装へ進む前の原則
 
 OCR-SEARCH 側では required mode / readiness-status と phrase AST / FTS5 phrase compiler の実装案を別々の Draft PR にまとめた（PR #10、PR #11）。PR #11 は PR #10 を base とする stacked PR。いずれも build / test は未実行で、ローカル検証待ちである。
 
-次の設計段階は diagnostics のデータ契約を確定すること。summary / detail の schema、計測境界、request ID の受け渡し、並列 request の分離、redaction、best-effort の失敗扱いを具体化する。
+diagnostics の共通 schema、計測境界、request ID、並列 request の分離、redaction、best-effort の失敗扱いを本節に具体化した。次は OCR-SEARCH の実 API と既存 error model に接続する設計、および Web UI の HTTP response / header schema を確定する。
 
 この文書は設計方針を記録するものであり、これだけを根拠に BOOK-OCR-WEB-UI の実装を開始しない。OCR-SEARCH の strict mode / readiness-status と phrase の Draft PR をローカル検証・修正した後、diagnostics の API とテストを整備する。その後 BOOK-OCR-WEB-UI の詳細実装仕様と受け入れテストを作成する。
 
