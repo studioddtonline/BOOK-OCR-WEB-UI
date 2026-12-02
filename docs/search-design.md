@@ -379,6 +379,40 @@ SQL template も内部 schema や実装を明らかにするため、detail resp
 - 失敗 stage は `outcome: "error"` と安定した code を記録する。後続 stage は未実行として `skipped` にする。
 - 診断用の追加処理を検索結果の correctness に関わる処理と共有しない。診断の失敗を理由に fallback 検索を実行してはならない。
 
+### 8.7 OCR-SEARCH API への接続方針
+
+現行 API は `OcrSearch.search(request, signal?)` であり、検索条件 `StandardSearchRequest` と AbortSignal を受け取る。diagnostics の制御情報を利用者の検索条件 object に混在させず、既存呼び出しとの互換性を保つため、次の拡張を候補とする。
+
+```ts
+type SearchDiagnosticsRequest = {
+  level: "summary" | "detail";
+  requestId: string;
+};
+
+type SearchExecutionOptions = {
+  diagnostics?: SearchDiagnosticsRequest;
+};
+
+// Existing arguments remain valid.
+search(
+  request: StandardSearchRequest,
+  signal?: AbortSignal,
+  execution?: SearchExecutionOptions,
+): Promise<SearchResult>;
+```
+
+- `requestId` は Web UI server が生成した 1〜128 文字の opaque identifier とし、OCR-SEARCH はその値を検証して引き継ぐ。HTTP header の値を無条件に信用せず、server 側で新規発行または allowlist 形式への正規化を行う。
+- `SearchExecutionOptions` は server 内部からのみ渡す。browser request body をそのまま渡さない。
+- `SearchRequest` / `StandardSearchRequest` の形は変更しない。検索条件と運用診断制御を分離する。
+- 成功時は既存 `SearchResult` に optional な `diagnostics` を追加する。diagnostics off のときは field を省略し、既存 result shape と利用側の動作を維持する。
+- 失敗時は既存の `OcrSearchError` の `code` / `retryable` / `cause` を維持したまま、可能であれば optional な diagnostics snapshot を error object に付加する。診断付加に失敗した場合は元の error をそのまま throw する。未知の例外も元の例外を置き換えない。
+- 内部実装では request-local collector を OcrSearch facade から Japanese tokenizer / StandardSearchRepository へ明示的に渡す。collector は request 間で共有しない。診断 callback や global last-query state を公開 API にしない。
+- stage timing は各層で collector に記録し、同じ処理を二重計上しない。現行実装では AST parse が facade と standard repository の両方で行われているため、実装時には parse の重複を解消するか、計測対象を明確にして parse stage の値が実態を表すようにする。
+- DB stage は SQL の prepare / execution / row fetch を計測する。snippet 生成などの row shaping は total に含めるが、初期 schema では独立 stage としない。必要性が確認された場合に別 stage を追加する。
+- diagnostics により検索結果の順序、件数、snippet、pagination、検索 mode の選択を変更しない。
+
+これは互換性を維持するための API 拡張案であり、まだ OCR-SEARCH の実装済み API ではない。具体的な型の配置、error object の拡張方法、内部 collector の受け渡しは OCR-SEARCH 側の設計・テストで確定する。
+
 ### 8.6 並列実行・検証要件
 
 - 同時に複数の search request を実行し、それぞれの request ID、stage timing、counts、SQL template が混ざらないことをテストする。
