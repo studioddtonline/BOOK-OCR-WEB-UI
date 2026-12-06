@@ -6,6 +6,7 @@ import {
   parseSearchQuery,
 } from "ocr-search";
 import type { Route } from "./+types/api.search";
+import type { QueryNode } from "ocr-search";
 import { assertSameOrigin, readCookie } from "../../src/auth/http.js";
 import { getAuthRuntime, getRuntime } from "../../src/runtime.server.js";
 
@@ -54,7 +55,7 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
   }
 
   const input = body as Record<string, unknown>;
-  let query;
+  let query: QueryNode;
   try {
     query = parseSearchQuery(input.query);
   } catch (error) {
