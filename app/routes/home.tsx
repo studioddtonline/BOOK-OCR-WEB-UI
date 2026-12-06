@@ -2,7 +2,7 @@ import { Form, Link, redirect } from "react-router";
 import type { Route } from "./+types/home";
 import { requireSession } from "../../src/auth/http.js";
 import { getRuntime } from "../../src/runtime.server.js";
-import { canonicalRootRedirectLocation } from "../../src/routing.js";
+import { APP_BASE_PATH, canonicalRootRedirectLocation } from "../../src/routing.js";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const runtime = getRuntime();
@@ -45,7 +45,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   return (
     <>
       <header>
-        <Link to="/">BOOK-OCR Web UI</Link>
+        <a href={APP_BASE_PATH}>BOOK-OCR Web UI</a>
         <Form method="post" action="/logout"><button type="submit">ログアウト</button></Form>
       </header>
       <main className="container">
