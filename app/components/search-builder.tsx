@@ -129,6 +129,11 @@ export function SearchBuilder(props: SearchBuilderProps) {
     const sequence = ++requestSequence.current;
     setPending(true);
     setError(null);
+    if (!append) {
+      setResults([]);
+      setLastQuery(null);
+      setHasMore(false);
+    }
 
     try {
       const response = await fetch(new URL("api/search", window.location.href), {
@@ -158,7 +163,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
 
       const url = new URL(window.location.href);
       url.searchParams.set("q", JSON.stringify(query));
-      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     } catch (caught) {
       if (currentController.signal.aborted || sequence !== requestSequence.current) return;
       setError(caught instanceof Error ? caught.message : "検索に失敗しました。");
@@ -292,7 +297,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
               value={node.value}
               onChange={(event) => updateTerm(node.id, event.currentTarget.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   void submitSearch();
                 }
