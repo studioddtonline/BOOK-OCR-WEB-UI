@@ -71,7 +71,7 @@ function canAppend(
   });
   if (!appended) return false;
   const metrics = measureQuery(toQueryNode(next));
-  return metrics.nodes <= limits.maxNodes && metrics.depth <= limits.maxDepth;
+  return metrics.nodes <= limits.maxNodes && metrics.depth <= limits.maxDepth && metrics.maxChildren <= limits.maxChildren;
 }
 
 function hasPositiveTerm(node: SearchExpression, negated = false): boolean {
@@ -177,7 +177,8 @@ export function SearchBuilder(props: SearchBuilderProps) {
     hasCompleteTerms(expression) &&
     hasValidTermLengths(expression, limits.maxTermCodePoints) &&
     metrics.nodes <= limits.maxNodes &&
-    metrics.depth <= limits.maxDepth;
+    metrics.depth <= limits.maxDepth &&
+    metrics.maxChildren <= limits.maxChildren;
 
   function addTerm(groupId: string): void {
     const child: SearchExpression = { id: nextId(), kind: "term", value: "", negated: false };
@@ -216,7 +217,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     const next = mapTree(expression, nodeId, (node) => ({ ...node, negated: !node.negated }));
     try {
       const nextMetrics = measureQuery(toQueryNode(next));
-      return nextMetrics.nodes <= limits.maxNodes && nextMetrics.depth <= limits.maxDepth;
+      return nextMetrics.nodes <= limits.maxNodes && nextMetrics.depth <= limits.maxDepth && nextMetrics.maxChildren <= limits.maxChildren;
     } catch {
       return false;
     }
@@ -226,7 +227,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     const next = mapTree(expression, nodeId, (node) => ({ ...node, negated: !node.negated }));
     try {
       const nextMetrics = measureQuery(toQueryNode(next));
-      if (nextMetrics.nodes <= limits.maxNodes && nextMetrics.depth <= limits.maxDepth) {
+      if (nextMetrics.nodes <= limits.maxNodes && nextMetrics.depth <= limits.maxDepth && nextMetrics.maxChildren <= limits.maxChildren) {
         setExpression(next as SearchGroupExpression);
       }
     } catch { /* Keep the current valid editor tree. */ }
@@ -323,7 +324,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     try {
       query = toQueryNode(expression);
       const currentMetrics = measureQuery(query);
-      if (currentMetrics.nodes > limits.maxNodes || currentMetrics.depth > limits.maxDepth) {
+      if (currentMetrics.nodes > limits.maxNodes || currentMetrics.depth > limits.maxDepth || currentMetrics.maxChildren > limits.maxChildren) {
         setError("検索式が AST の上限を超えています。条件を減らしてください。");
         return;
       }
