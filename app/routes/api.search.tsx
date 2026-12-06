@@ -1,5 +1,6 @@
 import {
   SearchBusyError,
+  SearchCancelledError,
   SearchQueryValidationError,
   SearchUnavailableError,
   parseSearchQuery,
@@ -25,7 +26,6 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
   try {
     assertSameOrigin(request, auth.config);
   } catch (error) {
-    if (error instanceof Response) return error;
     return jsonError("リクエストを確認できませんでした。", 403);
   }
 
@@ -58,6 +58,9 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
   try {
     query = parseSearchQuery(input.query);
   } catch (error) {
+    if (error instanceof SearchCancelledError || request.signal.aborted) {
+      return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+    }
     if (error instanceof SearchQueryValidationError) {
       return jsonError(error.message, 400);
     }
