@@ -283,7 +283,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       <div className="query-nested" key={node.id}>
         <div className="query-nested-heading">
           <label className="query-negation">
-            <input type="checkbox" checked={node.negated} onChange={() => toggleNegation(node.id)} />
+            <input type="checkbox" checked={node.negated} disabled={pending || !canToggleNegation(node.id)} onChange={() => toggleNegation(node.id)} />
             NOT グループ
           </label>
           <button type="button" className="button-secondary" disabled={pending || !canRemove} onClick={() => removeNode(parentId, node.id)}>グループ削除</button>
