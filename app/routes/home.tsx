@@ -29,13 +29,9 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   if (rawQuery) {
     try {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(rawQuery) as unknown;
-      } catch {
-        // Preserve compatibility with older plain-text ?q= searches.
-        parsed = rawQuery;
-      }
+      const parsed: unknown = rawQuery.trimStart().startsWith("{")
+        ? JSON.parse(rawQuery) as unknown
+        : rawQuery;
       initialQuery = parseSearchQuery(parsed);
     } catch (error) {
       initialQueryError = error instanceof Error ? error.message : "URL の検索条件が不正です。";
