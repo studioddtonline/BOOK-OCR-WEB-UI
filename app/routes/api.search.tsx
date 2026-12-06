@@ -82,7 +82,7 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
       query,
       limit: limit as number,
       offset: offset as number,
-    });
+    }, request.signal);
     return Response.json({
       result,
       japaneseEnabled: runtime.config.japaneseSearch.enabled,
