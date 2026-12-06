@@ -272,6 +272,12 @@ export function SearchBuilder(props: SearchBuilderProps) {
               placeholder="検索語を入力"
               value={node.value}
               onChange={(event) => updateTerm(node.id, event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void submitSearch();
+                }
+              }}
             />
             <span className="query-term-count">{Array.from(node.value).length}/{limits.maxTermCodePoints}</span>
           </div>
