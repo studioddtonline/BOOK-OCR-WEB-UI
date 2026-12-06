@@ -3,6 +3,7 @@ import type { Route } from "./+types/book";
 import { assertSameOrigin, requireSession } from "../../src/auth/http.js";
 import { getRuntime } from "../../src/runtime.server.js";
 import { EditError, getBook, hashVersion, updateBook } from "../../src/records.server.js";
+import { APP_BASE_PATH } from "../../src/routing.js";
 
 function bookId(value: string | undefined): number {
   const id = Number(value);
@@ -41,7 +42,7 @@ export default function BookPage({ loaderData, actionData }: Route.ComponentProp
   const { book, version, pages, saved } = loaderData;
   return (
     <>
-      <header><Link to="/">BOOK-OCR Web UI</Link><Link to="/">検索へ戻る</Link></header>
+      <header><a href={APP_BASE_PATH}>BOOK-OCR Web UI</a><a href={APP_BASE_PATH}>検索へ戻る</a></header>
       <main className="container">
         <h1>書誌情報 #{book.id}</h1>
         {saved ? <p className="notice" role="status">保存しました。</p> : null}
