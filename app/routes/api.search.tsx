@@ -93,6 +93,9 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
         (runtime.config.japaneseSearch.enabled && !japaneseReady),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    if (error instanceof SearchCancelledError || request.signal.aborted) {
+      return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+    }
     if (error instanceof SearchQueryValidationError) {
       return jsonError(error.message, 400);
     }
