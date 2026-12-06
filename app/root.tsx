@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { Links, Link, Meta, Outlet, isRouteErrorResponse, useRouteError } from "react-router";
+import { Links, Meta, Outlet, isRouteErrorResponse, useRouteError } from "react-router";
 import type { LinksFunction, MetaFunction } from "react-router";
 import stylesheet from "./app.css?url";
+import { APP_BASE_PATH } from "../src/routing.js";
 
 export const links: LinksFunction = () => [{ rel: "stylesheet", href: stylesheet }];
 export const meta: MetaFunction = () => [{ title: "BOOK-OCR Web UI" }];
@@ -38,7 +39,7 @@ export function ErrorBoundary() {
     <main className="container">
       <h1>エラー</h1>
       <p role="alert">{message}</p>
-      <Link to="/">検索画面へ戻る</Link>
+      <a href={APP_BASE_PATH}>検索画面へ戻る</a>
     </main>
   );
 }
