@@ -64,7 +64,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
     initialQueryError,
     limits,
     defaultLimit,
-    maxLimit,
     japaneseEnabled,
     japaneseUnavailable,
   } = loaderData;
@@ -80,7 +79,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         initialQueryError={initialQueryError}
         limits={limits}
         defaultLimit={defaultLimit}
-        maxLimit={maxLimit}
         japaneseEnabled={japaneseEnabled}
         japaneseUnavailable={japaneseUnavailable}
       />
