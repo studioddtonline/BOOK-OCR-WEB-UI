@@ -73,12 +73,11 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
     return jsonError(`検索位置は0〜${MAX_OFFSET}の整数で指定してください。`, 400);
   }
 
-  const runtime = getRuntime();
-  const japaneseReady = runtime.config.japaneseSearch.enabled
-    ? await runtime.japaneseReady
-    : false;
-
   try {
+    const runtime = getRuntime();
+    const japaneseReady = runtime.config.japaneseSearch.enabled
+      ? await runtime.japaneseReady
+      : false;
     const result = await runtime.search.search({
       query,
       limit: limit as number,
