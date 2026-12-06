@@ -174,7 +174,9 @@ export function SearchBuilder(props: SearchBuilderProps) {
 
   useEffect(() => {
     if (initialQuery) void runSearch(initialQuery, 0, false);
-    return () => controller.current?.abort();
+    return () => {
+      controller.current?.abort();
+    };
   }, []);
 
   const metrics = measureQuery(toQueryNode(expression));
