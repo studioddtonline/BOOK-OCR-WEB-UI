@@ -52,7 +52,6 @@ export async function loader({ request }: Route.LoaderArgs) {
       maxTermCodePoints: MAX_QUERY_TERM_CODE_POINTS,
     },
     defaultLimit: runtime.config.search.defaultLimit,
-    maxLimit: runtime.config.search.maxLimit,
     japaneseEnabled: runtime.config.japaneseSearch.enabled,
     japaneseUnavailable: runtime.japaneseUnavailable,
   };
