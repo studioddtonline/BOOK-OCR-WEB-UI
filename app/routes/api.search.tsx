@@ -12,7 +12,7 @@ const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_OFFSET = 1_000_000;
 
 function jsonError(message: string, status: number): Response {
-  return Response.json({ error: message }, { status });
+  return Response.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function action({ request }: Route.ActionArgs): Promise<Response> {
@@ -88,7 +88,7 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
       japaneseEnabled: runtime.config.japaneseSearch.enabled,
       japaneseUnavailable: runtime.japaneseUnavailable ||
         (runtime.config.japaneseSearch.enabled && !japaneseReady),
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof SearchQueryValidationError) {
       return jsonError(error.message, 400);
