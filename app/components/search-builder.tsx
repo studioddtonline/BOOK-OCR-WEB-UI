@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import type { OcrSearchHit, QueryNode } from "ocr-search";
 import {
   createInitialExpression,
@@ -22,7 +23,6 @@ interface SearchBuilderProps {
   initialQueryError: string | null;
   limits: SearchBuilderLimits;
   defaultLimit: number;
-  maxLimit: number;
   japaneseEnabled: boolean;
   japaneseUnavailable: boolean;
 }
@@ -80,6 +80,11 @@ function hasPositiveTerm(node: SearchExpression, negated = false): boolean {
   return node.children.some((child) => hasPositiveTerm(child, currentNegation));
 }
 
+function hasCompleteTerms(node: SearchExpression): boolean {
+  if (node.kind === "term") return node.value.trim().length > 0;
+  return node.children.every(hasCompleteTerms);
+}
+
 function hasValidTermLengths(node: SearchExpression, maximum: number): boolean {
   if (node.kind === "term") return Array.from(node.value.trim()).length <= maximum;
   return node.children.every((child) => hasValidTermLengths(child, maximum));
@@ -96,7 +101,6 @@ export function SearchBuilder(props: SearchBuilderProps) {
     initialQueryError,
     limits,
     defaultLimit,
-    maxLimit,
     japaneseEnabled: initialJapaneseEnabled,
     japaneseUnavailable: initialJapaneseUnavailable,
   } = props;
@@ -170,6 +174,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
 
   const metrics = measureQuery(toQueryNode(expression));
   const canSearch = hasPositiveTerm(expression) &&
+    hasCompleteTerms(expression) &&
     hasValidTermLengths(expression, limits.maxTermCodePoints) &&
     metrics.nodes <= limits.maxNodes &&
     metrics.depth <= limits.maxDepth;
@@ -241,7 +246,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     return canAppend(expression, group.id, candidate, limits);
   }
 
-  function renderNode(node: SearchExpression, parentId: string, depth: number): ReactNode {
+  function renderNode(node: SearchExpression, parentId: string, depth: number, canRemove: boolean): ReactNode {
     if (node.kind === "term") {
       return (
         <div className="query-term" key={node.id}>
@@ -259,7 +264,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
             />
             <span className="query-term-count">{Array.from(node.value).length}/{limits.maxTermCodePoints}</span>
           </div>
-          <button type="button" className="button-secondary" disabled={pending || expression.children.length === 1 && parentId === "root"} onClick={() => removeNode(parentId, node.id)}>削除</button>
+          <button type="button" className="button-secondary" disabled={pending || !canRemove} onClick={() => removeNode(parentId, node.id)}>削除</button>
         </div>
       );
     }
@@ -271,9 +276,9 @@ export function SearchBuilder(props: SearchBuilderProps) {
             <input type="checkbox" checked={node.negated} onChange={() => toggleNegation(node.id)} />
             NOT グループ
           </label>
-          <button type="button" className="button-secondary" disabled={pending} onClick={() => removeNode(parentId, node.id)}>グループ削除</button>
+          <button type="button" className="button-secondary" disabled={pending || !canRemove} onClick={() => removeNode(parentId, node.id)}>グループ削除</button>
         </div>
-        {renderGroup(node, depth + 1, false)}
+        {renderGroup(node, depth, false)}
       </div>
     );
   }
@@ -293,7 +298,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
           <span className="meta">階層 {depth}/{limits.maxDepth} · {group.children.length}/{limits.maxChildren} 条件</span>
         </div>
         <div className="query-children">
-          {group.children.map((child) => renderNode(child, group.id, depth + 1))}
+          {group.children.map((child) => renderNode(child, group.id, depth + 1, group.children.length > 1))}
         </div>
         <div className="query-actions">
           <button type="button" className="button-secondary" disabled={pending || !canAddTo(group, "term")} onClick={() => addTerm(group.id)}>＋ 検索語</button>
@@ -354,7 +359,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
         </div>
         {results.map((hit) => (
           <article className="result" key={hit.id}>
-            <h3><a href={`records/${hit.id}`}>{hit.label || "（ラベルなし）"} / {hit.fileName || "（ファイル名なし）"}</a></h3>
+            <h3><Link to={`/records/${hit.id}`}>{hit.label || "（ラベルなし）"} / {hit.fileName || "（ファイル名なし）"}</Link></h3>
             <p className="meta">ID: {hit.id} · {hit.reviewed !== 0 ? "レビュー済み" : "未レビュー"}</p>
             <p className="snippet">{hit.snippet}</p>
           </article>
