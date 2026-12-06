@@ -252,7 +252,10 @@ export function SearchBuilder(props: SearchBuilderProps) {
           kind: "group",
           operator: "and",
           negated: false,
-          children: [{ id: "candidate-inner-term", kind: "term", value: "", negated: false }],
+          children: [
+            { id: "candidate-inner-term-a", kind: "term", value: "", negated: false },
+            { id: "candidate-inner-term-b", kind: "term", value: "", negated: false },
+          ],
         };
     return canAppend(expression, group.id, candidate, limits);
   }
