@@ -212,6 +212,16 @@ export function SearchBuilder(props: SearchBuilderProps) {
     }));
   }
 
+  function canToggleNegation(nodeId: string): boolean {
+    const next = mapTree(expression, nodeId, (node) => ({ ...node, negated: !node.negated }));
+    try {
+      const nextMetrics = measureQuery(toQueryNode(next));
+      return nextMetrics.nodes <= limits.maxNodes && nextMetrics.depth <= limits.maxDepth;
+    } catch {
+      return false;
+    }
+  }
+
   function toggleNegation(nodeId: string): void {
     const next = mapTree(expression, nodeId, (node) => ({ ...node, negated: !node.negated }));
     try {
@@ -251,7 +261,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       return (
         <div className="query-term" key={node.id}>
           <label className="query-negation">
-            <input type="checkbox" checked={node.negated} onChange={() => toggleNegation(node.id)} />
+            <input type="checkbox" checked={node.negated} disabled={pending || !canToggleNegation(node.id)} onChange={() => toggleNegation(node.id)} />
             NOT
           </label>
           <div className="query-term-field">
