@@ -57,7 +57,7 @@ BOOK-OCR が生成する OCR SQLite データベースを、Web ブラウザー�
 | CI | GitHub Actions、Node.js 24 / 26 |
 | テスト | Node.js test runner / TypeScript |
 
-SPA 専用アプリケーションにはせず、サーバー側の loader/action と HTML フォームを基本とする。root で client Scripts / hydration を出力せず、Link は通常の anchor、Form は通常の HTTP 送信として動作させる。ブラウザーから SQLite や OCR-SEARCH に直接アクセスさせない。
+React Router Framework Mode の SSR を初期 HTML に使い、検索画面は hydration 後に SPA として動作させる。検索式・検索結果は JSON API で交換し、検索実行・追加読み込みでページ遷移や全体再読み込みを発生させない。検索 API は認証済み同一 origin の POST のみ受け付ける。ブラウザーから SQLite や OCR-SEARCH に直接アクセスさせない。
 
 ## 4. データベース接続・検索・編集
 
@@ -100,7 +100,7 @@ SPA 専用アプリケーションにはせず、サーバー側の loader/actio
 
 各結果にレコード ID、書名ラベル、ファイル名、レビュー状態、スニペットを表示する。詳細ページでは最新の OCR DB から本文とメタデータを取得する。検索インデックスの古いスナップショットを表示データの正本にしない。
 
-通常検索と日本語検索は OCR-SEARCH の統合 API で実行する。検索条件の Boolean 評価と結果の並び順は検索エンジンに委ね、Web UI は返却された順序を変更せず単一の結果一覧として表示する。日本語 index が無効・利用不能の場合は、OCR-SEARCH の標準検索フォールバック結果を表示する。
+通常検索と日本語検索は OCR-SEARCH の統合 API で実行する。検索条件の Boolean 評価と結果の並び順は検索エンジンに委ね、Web UI は返却された順序を変更せず単一の結果一覧として表示する。日本語 index が無効・利用不能の場合は、OCR-SEARCH の標準検索フォールバック結果を表示する。\n\n#### Boolean 検索式ビルダー\n\n- 検索式は OCR-SEARCH の `QueryNode` AST として構築し、検索文字列を独自に Boolean 解析しない。\n- AND / OR グループは入れ子にできる。グループ内の子条件は同じ演算子で結合し、異なる優先順位が必要な場合は入れ子グループで明示する。\n- NOT は単項演算子として検索語または条件グループに適用する。したがって `A AND NOT B` は AND グループ内の B を NOT で包んで表現する。NOT だけの検索式は受け付けない。\n- AST 制約は OCR-SEARCH の定数を唯一の基準とする。最大深さ 8、最大ノード数 32、AND / OR の子ノード数 2〜16、検索語は最大 500 Unicode コードポイント。\n- UI は編集中の一時的な1子グループを許容するが、AST 生成時には1子グループを子ノードへ畳み込む。したがって実際の AST ノード数・深さを走査して上限判定し、独自の固定グループ数上限は設けない。\n- ノード数は検索語・AND / OR グループ・NOT をそれぞれ1ノードとして数える。上限を超える追加操作は無効化し、検索実行前にもサーバー側で OCR-SEARCH の AST バリデーションを行う。\n- 検索 API は `POST /web/api/search` で AST・offset・limit を JSON 送信する。検索結果は JSON で返し、offset pagination で追加読み込みする。検索中の古い要求は abort し、遅れて到着した古い応答は画面へ反映しない。\n- 現在の検索式は URL の `q` パラメーターに JSON として保持し、再読み込み後も検索式を復元して検索を再実行できる。従来の単純な `?q=検索語` も互換入力として受け付ける。\n- 検索結果の順位は OCR-SEARCH が返す relevance order を維持する。Web UI 側で再ソートしない。
 
 ### 4.5 OCR・書誌データの編集
 
