@@ -180,9 +180,20 @@ export function SearchBuilder(props: SearchBuilderProps) {
     metrics.depth <= limits.maxDepth &&
     metrics.maxChildren <= limits.maxChildren;
 
+  function markDirty(): void {
+    controller.current?.abort();
+    requestSequence.current += 1;
+    setPending(false);
+    setResults([]);
+    setLastQuery(null);
+    setHasMore(false);
+    setError(null);
+  }
+
   function addTerm(groupId: string): void {
     const child: SearchExpression = { id: nextId(), kind: "term", value: "", negated: false };
     if (canAppend(expression, groupId, child, limits)) {
+      markDirty();
       setExpression((current) => updateGroup(current, groupId, (group) => ({
         ...group,
         children: [...group.children, child],
@@ -199,6 +210,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       children: [{ id: nextId(), kind: "term", value: "", negated: false }],
     };
     if (canAppend(expression, groupId, child, limits)) {
+      markDirty();
       setExpression((current) => updateGroup(current, groupId, (group) => ({
         ...group,
         children: [...group.children, child],
@@ -207,6 +219,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
   }
 
   function removeNode(groupId: string, childId: string): void {
+    markDirty();
     setExpression((current) => updateGroup(current, groupId, (group) => {
       if (group.children.length <= 1) return group;
       return { ...group, children: group.children.filter((child) => child.id !== childId) };
@@ -228,18 +241,21 @@ export function SearchBuilder(props: SearchBuilderProps) {
     try {
       const nextMetrics = measureQuery(toQueryNode(next));
       if (nextMetrics.nodes <= limits.maxNodes && nextMetrics.depth <= limits.maxDepth && nextMetrics.maxChildren <= limits.maxChildren) {
+        markDirty();
         setExpression(next as SearchGroupExpression);
       }
     } catch { /* Keep the current valid editor tree. */ }
   }
 
   function updateTerm(nodeId: string, value: string): void {
+    markDirty();
     setExpression((current) => mapTree(current, nodeId, (node) =>
       node.kind === "term" ? { ...node, value } : node,
     ) as SearchGroupExpression);
   }
 
   function updateOperator(groupId: string, operator: "and" | "or"): void {
+    markDirty();
     setExpression((current) => updateGroup(current, groupId, (group) => ({ ...group, operator })));
   }
 
