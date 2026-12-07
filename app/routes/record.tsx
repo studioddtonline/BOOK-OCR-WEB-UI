@@ -3,6 +3,7 @@ import type { Route } from "./+types/record";
 import { assertSameOrigin, requireSession } from "../../src/auth/http.js";
 import { getRuntime } from "../../src/runtime.server.js";
 import { EditError, getRecord, hashVersion, listBooks, updateRecord } from "../../src/records.server.js";
+import { APP_BASE_PATH } from "../../src/routing.js";
 
 function recordId(value: string | undefined): number {
   const id = Number(value);
@@ -42,7 +43,7 @@ export default function RecordPage({ loaderData, actionData }: Route.ComponentPr
   const { record, books, ocrVersion, pageVersions, saved } = loaderData;
   return (
     <>
-      <header><Link to="/">BOOK-OCR Web UI</Link><Link to="/">検索へ戻る</Link></header>
+      <header><a href={APP_BASE_PATH}>BOOK-OCR Web UI</a><a href={APP_BASE_PATH}>検索へ戻る</a></header>
       <main className="container">
         <h1>{record.label || "（ラベルなし）"} / {record.fileName || "（ファイル名なし）"}</h1>
         <p className="meta">レコード ID: {record.id}</p>
