@@ -22,7 +22,7 @@ cp config/config.example.json config/config.json
 - `auth.databasePath`: Web UI 専用の認証 DB の絶対パス
 - `server.publicBaseUrl`: 本番は `https://ddns.s13e.net/web/`
 - `server.cookieSecure`: 本番は `true`
-- `japaneseSearch.enabled`: 日本語検索 index を構築済みの場合だけ `true`
+- `japaneseSearch.enabled`: 必須機能のため `true`（既定値）。日本語検索 index と SQLite 拡張のパスも設定する
 
 認証 DB は初回起動または token CLI 実行時に作成されます。認証 DB のディレクトリは `0700`、DB ファイルは `0600` に設定されます。
 
@@ -90,7 +90,7 @@ React Router dev server は通常 `127.0.0.1:5173` を使用します。ロー�
 
 ## 7. 日本語検索 index
 
-日本語検索を利用する場合は、OCR-SEARCH の native extension と index を別途準備します。OCR-SEARCH のリポジトリにある導入手順・ライセンス表記を確認してください。
+日本語検索は必須機能です。OCR-SEARCH の native extension と index を準備してから本番運用してください。未設定・初期化失敗時も Web UI のログインや画面表示は可能ですが、検索要求は 503 で拒否され、通常検索だけにはフォールバックしません。OCR-SEARCH のリポジトリにある導入手順・ライセンス表記を確認してください。
 
 ```sh
 bash node_modules/ocr-search/scripts/install-sqlite-vaporetto.sh native/sqlite-vaporetto
@@ -101,7 +101,7 @@ node node_modules/ocr-search/scripts/build-japanese-index.mjs \
   --extension=/absolute/path/to/native/sqlite-vaporetto/libsqlite_vaporetto.so
 ```
 
-構築後、`config/config.json` の `japaneseSearch.enabled` を `true` にして `indexPath` と `extensionPath` を設定し、Web UI を再起動します。
+構築後、`config/config.json` の `japaneseSearch.indexPath` と `extensionPath` に絶対パスを設定し、`enabled` は `true` のまま Web UI を再起動します。設定例のパスは必ず実際の配置先へ置き換えてください。
 
 OCR 本文を編集しても日本語検索 index は自動更新されません。OCR-SEARCH Builder で再構築し、Web UI プロセスを再起動してください。通常検索は OCR DB の既存 FTS trigger により更新されます。
 
