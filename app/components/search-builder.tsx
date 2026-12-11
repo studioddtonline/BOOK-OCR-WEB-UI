@@ -23,7 +23,6 @@ interface SearchBuilderProps {
   initialQueryError: string | null;
   limits: SearchBuilderLimits;
   defaultLimit: number;
-  japaneseEnabled: boolean;
   japaneseUnavailable: boolean;
   japaneseUnavailableReason: string | null;
 }
@@ -103,7 +102,6 @@ export function SearchBuilder(props: SearchBuilderProps) {
     initialQueryError,
     limits,
     defaultLimit,
-    japaneseEnabled: initialJapaneseEnabled,
     japaneseUnavailable: initialJapaneseUnavailable,
     japaneseUnavailableReason,
   } = props;
@@ -121,7 +119,6 @@ export function SearchBuilder(props: SearchBuilderProps) {
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(initialQueryError);
-  const [japaneseEnabled, setJapaneseEnabled] = useState(initialJapaneseEnabled);
   const [japaneseUnavailable, setJapaneseUnavailable] = useState(initialJapaneseUnavailable);
   const [japaneseUnavailableMessage, setJapaneseUnavailableMessage] = useState(japaneseUnavailableReason);
   const controller = useRef<AbortController | null>(null);
@@ -170,7 +167,6 @@ export function SearchBuilder(props: SearchBuilderProps) {
       setHasMore(payload.result.hasMore);
       setTotalCount(payload.result.totalCount);
       setLastQuery(query);
-      setJapaneseEnabled(payload.japaneseEnabled);
       setJapaneseUnavailable(payload.japaneseUnavailable);
 
       const url = new URL(window.location.href);
