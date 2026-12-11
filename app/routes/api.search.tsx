@@ -46,8 +46,8 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
       () => runtime.search.search({ query, limit: limit as number, offset: offset as number, includeTotalCount: true }, request.signal),
     );
     if (execution.state === "unavailable") {
-      const unavailableResponse = createJapaneseSearchUnavailableResponse(execution.availability);
-      if (unavailableResponse) return unavailableResponse;
+      return createJapaneseSearchUnavailableResponse(execution.availability) ??
+        jsonError("日本語検索を利用できません。", 503, "JAPANESE_SEARCH_UNAVAILABLE");
     }
     return Response.json({ result: execution.result }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
