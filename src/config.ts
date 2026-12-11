@@ -40,7 +40,7 @@ export function loadConfig(): AppConfig {
   const auth = object(root.auth, "auth");
   const search = object(root.search, "search");
   const japanese = object(root.japaneseSearch, "japaneseSearch");
-  const enabled = japanese.enabled ?? false;
+  const enabled = japanese.enabled ?? true;
   if (server.cookieSecure !== undefined && typeof server.cookieSecure !== "boolean") throw new Error("Invalid config value: server.cookieSecure");
   if (typeof enabled !== "boolean") throw new Error("Invalid config value: japaneseSearch.enabled");
   const result: AppConfig = {
