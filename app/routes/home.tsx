@@ -38,6 +38,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     }
   }
 
+  const japaneseReady = await runtime.japaneseReady;
+
   return {
     initialQuery,
     initialQueryError,
@@ -49,8 +51,10 @@ export async function loader({ request }: Route.LoaderArgs) {
     },
     defaultLimit: runtime.config.search.defaultLimit,
     japaneseEnabled: runtime.config.japaneseSearch.enabled,
-    japaneseUnavailable: runtime.japaneseUnavailable,
-    japaneseUnavailableReason: runtime.japaneseUnavailableReason,
+    japaneseUnavailable: runtime.japaneseUnavailable || !japaneseReady,
+    japaneseUnavailableReason: runtime.japaneseUnavailableReason ?? (!japaneseReady
+      ? "日本語検索 Worker を起動できませんでした。index と Worker の状態を確認し、サーバーを再起動してください。"
+      : null),
   };
 }
 
