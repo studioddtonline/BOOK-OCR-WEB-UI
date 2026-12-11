@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { OcrSearchHit, QueryNode } from "ocr-search";
+import { isJapaneseSearchAvailabilityCode } from "../../src/japanese-search-policy.js";
 import {
   createInitialExpression,
   expressionFromRootQuery,
@@ -23,8 +24,7 @@ interface SearchBuilderProps {
   initialQueryError: string | null;
   limits: SearchBuilderLimits;
   defaultLimit: number;
-  japaneseEnabled: boolean;
-  japaneseUnavailable: boolean;
+  japaneseSearchStatus: import("../../src/japanese-search-policy.js").JapaneseSearchAvailability;
 }
 
 interface SearchApiResponse {
@@ -34,9 +34,8 @@ interface SearchApiResponse {
     offset: number;
     limit: number;
     hasMore: boolean;
+    totalCount: number;
   };
-  japaneseEnabled: boolean;
-  japaneseUnavailable: boolean;
 }
 
 function mapTree(
@@ -101,8 +100,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     initialQueryError,
     limits,
     defaultLimit,
-    japaneseEnabled: initialJapaneseEnabled,
-    japaneseUnavailable: initialJapaneseUnavailable,
+    japaneseSearchStatus: initialJapaneseSearchStatus,
   } = props;
 
   const idCounter = useRef(0);
@@ -115,10 +113,10 @@ export function SearchBuilder(props: SearchBuilderProps) {
   const [results, setResults] = useState<OcrSearchHit[]>([]);
   const [lastQuery, setLastQuery] = useState<QueryNode | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(initialQueryError);
-  const [japaneseEnabled, setJapaneseEnabled] = useState(initialJapaneseEnabled);
-  const [japaneseUnavailable, setJapaneseUnavailable] = useState(initialJapaneseUnavailable);
+  const [japaneseSearchStatus, setJapaneseSearchStatus] = useState(initialJapaneseSearchStatus);
   const controller = useRef<AbortController | null>(null);
   const requestSequence = useRef(0);
 
@@ -133,6 +131,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       setResults([]);
       setLastQuery(null);
       setHasMore(false);
+      setTotalCount(null);
     }
 
     try {
@@ -146,20 +145,29 @@ export function SearchBuilder(props: SearchBuilderProps) {
       const payload = await response.json() as SearchApiResponse | { error?: string };
       if (sequence !== requestSequence.current) return;
       if (!response.ok) {
+        if ("code" in payload && isJapaneseSearchAvailabilityCode(payload.code) && typeof payload.code === "string") {
+          setJapaneseSearchStatus({
+            state: payload.code === "JAPANESE_SEARCH_RECOVERING" ? "recovering" :
+              payload.code === "JAPANESE_SEARCH_INITIALIZING" ? "initializing" : "unavailable",
+            code: payload.code,
+            message: "error" in payload && payload.error ? payload.error : "日本語検索を利用できません。",
+          });
+        }
         if (response.status === 401) {
           throw new Error("ログイン期限が切れています。ログインし直してください。");
         }
         throw new Error("error" in payload && payload.error ? payload.error : "検索に失敗しました。");
       }
-      if (!("result" in payload) || !payload.result || !Array.isArray(payload.result.results)) {
+      if (!("result" in payload) || !payload.result || !Array.isArray(payload.result.results) ||
+          !Number.isSafeInteger(payload.result.totalCount) || payload.result.totalCount < 0) {
         throw new Error("検索サーバーから不正な応答を受け取りました。");
       }
 
       setResults((current) => append ? [...current, ...payload.result.results] : payload.result.results);
       setHasMore(payload.result.hasMore);
+      setTotalCount(payload.result.totalCount);
       setLastQuery(query);
-      setJapaneseEnabled(payload.japaneseEnabled);
-      setJapaneseUnavailable(payload.japaneseUnavailable);
+      setJapaneseSearchStatus({ state: "ready", code: "JAPANESE_SEARCH_READY", message: "日本語検索を利用できます。" });
 
       const url = new URL(window.location.href);
       url.searchParams.set("q", JSON.stringify(query));
@@ -179,6 +187,28 @@ export function SearchBuilder(props: SearchBuilderProps) {
     };
   }, []);
 
+  useEffect(() => {
+    if (japaneseSearchStatus.state !== "initializing" && japaneseSearchStatus.state !== "recovering") return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const response = await fetch(new URL("api/search/status", window.location.href), { credentials: "same-origin", cache: "no-store" });
+        if (response.ok) {
+          const next = await response.json() as typeof initialJapaneseSearchStatus;
+          if (!stopped && next && ["initializing", "ready", "recovering", "unavailable"].includes(next.state)) {
+            setJapaneseSearchStatus(next);
+            if (next.state === "initializing" || next.state === "recovering") timer = setTimeout(() => void poll(), 1000);
+            return;
+          }
+        }
+      } catch { /* A status polling error is not a search error. */ }
+      if (!stopped) timer = setTimeout(() => void poll(), 3000);
+    };
+    timer = setTimeout(() => void poll(), 500);
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, [japaneseSearchStatus.state]);
+
   const metrics = measureQuery(toQueryNode(expression));
   const canSearch = hasPositiveTerm(expression) &&
     hasCompleteTerms(expression) &&
@@ -194,6 +224,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     setResults([]);
     setLastQuery(null);
     setHasMore(false);
+    setTotalCount(null);
     setError(null);
   }
 
@@ -391,14 +422,18 @@ export function SearchBuilder(props: SearchBuilderProps) {
           </button>
         </div>
         {error ? <p className="error" role="alert">{error}</p> : null}
-        {!japaneseEnabled ? <p className="meta">日本語 index は無効です。通常検索で検索しています。</p> : null}
-        {japaneseUnavailable ? <p className="notice">日本語検索を利用できないため、通常検索の結果を表示します。</p> : null}
+        {japaneseSearchStatus.state !== "ready" ? (
+          <p className="notice" role="status">
+            {japaneseSearchStatus.message}
+            {japaneseSearchStatus.state === "unavailable" ? " 通常検索へのフォールバックは行いません。" : null}
+          </p>
+        ) : null}
       </section>
 
       <section className="search-results" aria-live="polite">
         <div className="search-results-heading">
           <h2>検索結果</h2>
-          <span className="meta">{results.length} 件</span>
+          <span className="meta">総ヒット数 {totalCount ?? "—"} 件 · 表示中 {results.length} 件</span>
         </div>
         {results.map((hit) => (
           <article className="result" key={hit.id}>
