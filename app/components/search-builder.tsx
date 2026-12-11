@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { OcrSearchHit, QueryNode } from "ocr-search";
+import { isJapaneseSearchAvailabilityCode } from "../../src/japanese-search-policy.js";
 import {
   createInitialExpression,
   expressionFromRootQuery,
@@ -144,8 +145,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       const payload = await response.json() as SearchApiResponse | { error?: string };
       if (sequence !== requestSequence.current) return;
       if (!response.ok) {
-        if ("code" in payload && typeof payload.code === "string" &&
-            ["JAPANESE_SEARCH_UNAVAILABLE", "JAPANESE_SEARCH_RECOVERING", "JAPANESE_SEARCH_INITIALIZING"].includes(payload.code)) {
+        if ("code" in payload && isJapaneseSearchAvailabilityCode(payload.code) && typeof payload.code === "string") {
           setJapaneseSearchStatus({
             state: payload.code === "JAPANESE_SEARCH_RECOVERING" ? "recovering" :
               payload.code === "JAPANESE_SEARCH_INITIALIZING" ? "initializing" : "unavailable",
