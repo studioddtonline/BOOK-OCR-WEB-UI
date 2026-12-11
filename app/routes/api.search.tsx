@@ -93,8 +93,6 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
     }, request.signal);
     return Response.json({
       result,
-      japaneseEnabled: true,
-      japaneseUnavailable: false,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof SearchCancelledError || request.signal.aborted) {
