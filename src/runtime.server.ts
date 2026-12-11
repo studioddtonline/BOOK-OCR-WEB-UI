@@ -15,6 +15,7 @@ export interface Runtime extends AuthRuntime {
   search: OcrSearch;
   japaneseReady: Promise<boolean>;
   japaneseUnavailable: boolean;
+  japaneseUnavailableReason: string | null;
 }
 
 let authRuntime: AuthRuntime | undefined;
@@ -62,7 +63,10 @@ export function getRuntime(): Runtime {
   const auth = getAuthRuntime();
   const database = openOcrDatabase(auth.config);
   let search: OcrSearch;
-  let japaneseUnavailable = false;
+  let japaneseUnavailable = !auth.config.japaneseSearch.enabled;
+  let japaneseUnavailableReason: string | null = auth.config.japaneseSearch.enabled
+    ? null
+    : "日本語検索が設定で無効です。日本語検索 index を有効にしてサーバーを再起動してください。";
   try {
     search = new OcrSearch({
       database,
@@ -73,6 +77,7 @@ export function getRuntime(): Runtime {
           extensionPath: auth.config.japaneseSearch.extensionPath!,
           busyTimeoutMs: auth.config.japaneseSearch.busyTimeoutMs,
           maxPendingRequests: auth.config.japaneseSearch.maxPendingRequests,
+          required: true,
         },
       } : {}),
     });
@@ -84,14 +89,26 @@ export function getRuntime(): Runtime {
     try {
       search = new OcrSearch({ database, standard: auth.config.search });
       japaneseUnavailable = true;
+      japaneseUnavailableReason = "日本語検索 index または Worker を初期化できませんでした。index の状態と設定を確認し、サーバーを再起動してください。";
     } catch (fallbackError) {
       database.close();
       throw fallbackError;
     }
   }
-  const japaneseReady = search.japaneseEnabled
-    ? search.ready(AbortSignal.timeout(180_000)).then(() => true).catch(() => false)
-    : Promise.resolve(false);
-  runtime = { ...auth, database, search, japaneseReady, japaneseUnavailable };
+  const japaneseReady = !auth.config.japaneseSearch.enabled || japaneseUnavailable
+    ? Promise.resolve(false)
+    : search.ready(AbortSignal.timeout(180_000)).then(() => true).catch(() => false);
+  runtime = { ...auth, database, search, japaneseReady, japaneseUnavailable, japaneseUnavailableReason };
+  if (auth.config.japaneseSearch.enabled && !japaneseUnavailable) {
+    void japaneseReady.then((ready) => {
+      if (!ready && runtime?.search === search) {
+        runtime.japaneseUnavailable = true;
+        const status = search.getJapaneseStatus();
+        runtime.japaneseUnavailableReason = status?.code === "JAPANESE_INDEX_INITIALIZATION_FAILED"
+          ? "日本語検索 index の初期化に失敗しました。index と SQLite 拡張の設定を確認してください。"
+          : "日本語検索 Worker を起動できませんでした。index と Worker の状態を確認し、サーバーを再起動してください。";
+      }
+    });
+  }
   return runtime;
 }
