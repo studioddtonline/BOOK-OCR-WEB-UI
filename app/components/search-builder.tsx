@@ -36,8 +36,6 @@ interface SearchApiResponse {
     hasMore: boolean;
     totalCount: number;
   };
-  japaneseEnabled: boolean;
-  japaneseUnavailable: boolean;
 }
 
 function mapTree(
@@ -167,7 +165,6 @@ export function SearchBuilder(props: SearchBuilderProps) {
       setHasMore(payload.result.hasMore);
       setTotalCount(payload.result.totalCount);
       setLastQuery(query);
-      setJapaneseUnavailable(payload.japaneseUnavailable);
 
       const url = new URL(window.location.href);
       url.searchParams.set("q", JSON.stringify(query));
