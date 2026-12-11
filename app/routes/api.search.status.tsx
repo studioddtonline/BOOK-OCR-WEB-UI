@@ -5,7 +5,7 @@ import { createJapaneseSearchStatusResponse, getJapaneseSearchAvailability } fro
 export function loader({ request }: Route.LoaderArgs): Response {
   const auth = getAuthRuntime();
   const sessionId = readCookie(request);
-  const authorized = !!sessionId && auth.sessions.verify(sessionId);
+  const authorized = Boolean(sessionId && auth.sessions.verify(sessionId));
   return createJapaneseSearchStatusResponse(authorized, () => {
     const runtime = getRuntime();
     return getJapaneseSearchAvailability(runtime.config.japaneseSearch.enabled, runtime.japaneseUnavailableReason, runtime.search.getJapaneseStatus());
