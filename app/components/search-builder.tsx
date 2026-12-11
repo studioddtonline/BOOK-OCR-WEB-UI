@@ -25,6 +25,7 @@ interface SearchBuilderProps {
   defaultLimit: number;
   japaneseEnabled: boolean;
   japaneseUnavailable: boolean;
+  japaneseUnavailableReason: string | null;
 }
 
 interface SearchApiResponse {
@@ -104,6 +105,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     defaultLimit,
     japaneseEnabled: initialJapaneseEnabled,
     japaneseUnavailable: initialJapaneseUnavailable,
+    japaneseUnavailableReason,
   } = props;
 
   const idCounter = useRef(0);
@@ -397,8 +399,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
           </button>
         </div>
         {error ? <p className="error" role="alert">{error}</p> : null}
-        {!japaneseEnabled ? <p className="meta">日本語 index は無効です。通常検索で検索しています。</p> : null}
-        {japaneseUnavailable ? <p className="notice">日本語検索を利用できないため、通常検索の結果を表示します。</p> : null}
+        {japaneseUnavailable ? <p className="notice" role="status">{japaneseUnavailableReason ?? "日本語検索を利用できません。設定と index の状態を確認してください。"} 通常検索へのフォールバックは行いません。</p> : null}
       </section>
 
       <section className="search-results" aria-live="polite">
