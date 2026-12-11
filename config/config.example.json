@@ -19,7 +19,7 @@
     "snippetLength": 160
   },
   "japaneseSearch": {
-    "enabled": false,
+    "enabled": true,
     "indexPath": "/absolute/path/to/ocr-japanese-search.sqlite",
     "extensionPath": "/absolute/path/to/libsqlite_vaporetto.so",
     "busyTimeoutMs": 500,
