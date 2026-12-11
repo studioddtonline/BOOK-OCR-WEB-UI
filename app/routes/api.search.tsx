@@ -3,7 +3,7 @@ import type { Route } from "./+types/api.search";
 import type { QueryNode } from "ocr-search";
 import { assertSameOrigin, readCookie } from "../../src/auth/http.js";
 import { getAuthRuntime, getRuntime } from "../../src/runtime.server.js";
-import { createJapaneseSearchUnavailableResponse, getJapaneseSearchAvailability } from "../../src/japanese-search-policy.js";
+import { createJapaneseSearchUnavailableResponse, getJapaneseSearchAvailability, runJapaneseSearchWhenReady } from "../../src/japanese-search-policy.js";
 const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_OFFSET = 1_000_000;
 function jsonError(message: string, status: number, code?: string): Response {
@@ -40,15 +40,16 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
     return jsonError("検索データベースまたは検索エンジンを初期化できませんでした。", 500, "SEARCH_INITIALIZATION_FAILED");
   }
   try {
-    let availability = getJapaneseSearchAvailability(runtime.config.japaneseSearch.enabled, runtime.japaneseUnavailableReason, runtime.search.getJapaneseStatus());
-    if (availability.state === "initializing") {
-      await runtime.japaneseReady;
-      availability = getJapaneseSearchAvailability(runtime.config.japaneseSearch.enabled, runtime.japaneseUnavailableReason, runtime.search.getJapaneseStatus());
+    const execution = await runJapaneseSearchWhenReady(
+      () => getJapaneseSearchAvailability(runtime.config.japaneseSearch.enabled, runtime.japaneseUnavailableReason, runtime.search.getJapaneseStatus()),
+      () => runtime.japaneseReady,
+      () => runtime.search.search({ query, limit: limit as number, offset: offset as number, includeTotalCount: true }, request.signal),
+    );
+    if (execution.state === "unavailable") {
+      const unavailableResponse = createJapaneseSearchUnavailableResponse(execution.availability);
+      if (unavailableResponse) return unavailableResponse;
     }
-    const unavailableResponse = createJapaneseSearchUnavailableResponse(availability);
-    if (unavailableResponse) return unavailableResponse;
-    const result = await runtime.search.search({ query, limit: limit as number, offset: offset as number, includeTotalCount: true }, request.signal);
-    return Response.json({ result }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ result: execution.result }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof SearchCancelledError || request.signal.aborted) return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
     if (error instanceof SearchQueryValidationError) return jsonError(error.message, 400, "INVALID_QUERY");

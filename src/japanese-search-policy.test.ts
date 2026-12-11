@@ -34,3 +34,42 @@ test("generic service busy responses are not classified as Japanese search failu
   assert.equal(isJapaneseSearchAvailabilityCode("JAPANESE_SEARCH_RECOVERING"), true);
   assert.equal(isJapaneseSearchAvailabilityCode("SEARCH_BUSY"), false);
 });
+
+import { runJapaneseSearchWhenReady } from "./japanese-search-policy.js";
+test("required Japanese search gate never invokes standard-only search while unavailable", async () => {
+  let called = false;
+  const gate = await runJapaneseSearchWhenReady(
+    () => getJapaneseSearchAvailability(true, "index missing", null),
+    async () => undefined,
+    async () => { called = true; return ["standard-only"]; },
+  );
+  assert.equal(gate.state, "unavailable");
+  assert.equal(called, false);
+});
+test("search waits for initial readiness and executes only after ready", async () => {
+  let ready = false;
+  let waited = false;
+  let called = false;
+  const gate = await runJapaneseSearchWhenReady(
+    () => getJapaneseSearchAvailability(true, null, status(ready ? "ready" : "starting")),
+    async () => { waited = true; ready = true; },
+    async () => { called = true; return "combined-results"; },
+  );
+  assert.equal(waited, true);
+  assert.equal(called, true);
+  assert.deepEqual(gate, {
+    state: "ready",
+    availability: { state: "ready", code: "JAPANESE_SEARCH_READY", message: "日本語検索を利用できます。" },
+    result: "combined-results",
+  });
+});
+test("failed readiness wait prevents search execution", async () => {
+  let called = false;
+  const gate = await runJapaneseSearchWhenReady(
+    () => getJapaneseSearchAvailability(true, null, status("starting")),
+    async () => undefined,
+    async () => { called = true; return "standard-only"; },
+  );
+  assert.equal(gate.state, "unavailable");
+  assert.equal(called, false);
+});

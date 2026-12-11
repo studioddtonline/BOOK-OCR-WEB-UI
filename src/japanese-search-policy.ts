@@ -26,3 +26,21 @@ export function isJapaneseSearchAvailabilityCode(code: unknown): boolean {
     code === "JAPANESE_SEARCH_RECOVERING" ||
     code === "JAPANESE_SEARCH_INITIALIZING";
 }
+
+export type JapaneseSearchExecution<T> =
+  | { state: "ready"; availability: JapaneseSearchAvailability; result: T }
+  | { state: "unavailable"; availability: JapaneseSearchAvailability };
+
+export async function runJapaneseSearchWhenReady<T>(
+  getAvailability: () => JapaneseSearchAvailability,
+  waitForReady: () => Promise<unknown>,
+  executeSearch: () => Promise<T>,
+): Promise<JapaneseSearchExecution<T>> {
+  let availability = getAvailability();
+  if (availability.state === "initializing") {
+    await waitForReady();
+    availability = getAvailability();
+  }
+  if (availability.state !== "ready") return { state: "unavailable", availability };
+  return { state: "ready", availability, result: await executeSearch() };
+}
