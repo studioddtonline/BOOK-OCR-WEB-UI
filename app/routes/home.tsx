@@ -50,6 +50,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     defaultLimit: runtime.config.search.defaultLimit,
     japaneseEnabled: runtime.config.japaneseSearch.enabled,
     japaneseUnavailable: runtime.japaneseUnavailable,
+    japaneseUnavailableReason: runtime.japaneseUnavailableReason,
   };
 }
 
@@ -61,6 +62,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
     defaultLimit,
     japaneseEnabled,
     japaneseUnavailable,
+    japaneseUnavailableReason,
   } = loaderData;
 
   return (
@@ -76,6 +78,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         defaultLimit={defaultLimit}
         japaneseEnabled={japaneseEnabled}
         japaneseUnavailable={japaneseUnavailable}
+        japaneseUnavailableReason={japaneseUnavailableReason}
       />
     </>
   );
