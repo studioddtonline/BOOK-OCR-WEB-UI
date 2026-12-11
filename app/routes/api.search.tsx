@@ -86,6 +86,7 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
       query,
       limit: limit as number,
       offset: offset as number,
+      includeTotalCount: true,
     }, request.signal);
     return Response.json({
       result,
