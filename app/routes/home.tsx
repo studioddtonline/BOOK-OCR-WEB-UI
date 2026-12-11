@@ -50,7 +50,6 @@ export async function loader({ request }: Route.LoaderArgs) {
       maxTermCodePoints: MAX_QUERY_TERM_CODE_POINTS,
     },
     defaultLimit: runtime.config.search.defaultLimit,
-    japaneseEnabled: runtime.config.japaneseSearch.enabled,
     japaneseUnavailable: runtime.japaneseUnavailable || !japaneseReady,
     japaneseUnavailableReason: runtime.japaneseUnavailableReason ?? (!japaneseReady
       ? "日本語検索 Worker を起動できませんでした。index と Worker の状態を確認し、サーバーを再起動してください。"
@@ -64,7 +63,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
     initialQueryError,
     limits,
     defaultLimit,
-    japaneseEnabled,
     japaneseUnavailable,
     japaneseUnavailableReason,
   } = loaderData;
@@ -80,7 +78,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         initialQueryError={initialQueryError}
         limits={limits}
         defaultLimit={defaultLimit}
-        japaneseEnabled={japaneseEnabled}
         japaneseUnavailable={japaneseUnavailable}
         japaneseUnavailableReason={japaneseUnavailableReason}
       />
