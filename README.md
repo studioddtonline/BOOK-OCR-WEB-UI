@@ -19,9 +19,9 @@ BOOK-OCR が生成する OCR SQLite データベースを、ブラウザーか�
 
 1. リポジトリの `.npmrc` は `allow-remote=root` を設定し、`package.json` に直接宣言した OCR-SEARCH の GitHub Release tarball だけを許可します。これにより npm 12 の既定 `allow-remote=none` でも `npm install` できます。`all` には変更しないでください。
 2. `npm install` で依存関係を導入し、lockfile を生成します。
-2. `config/config.example.json` を `config/config.json` にコピーし、OCR DB・日本語検索 index・SQLite 拡張の絶対パスを設定します。日本語検索は必須で、index / 拡張が利用できない間は検索要求が拒否されます（通常検索だけへのフォールバックはありません）。開発時は `publicBaseUrl` を `http://127.0.0.1:5173/web/`、`cookieSecure` を `false` にします。本番では HTTPS URL と `true` に戻します。
-3. `npm run token:dev -- create --name owner` でログイントークンを発行します。
-4. `npm run dev` で開発サーバーを起動します。
+3. `config/config.example.json` を `config/config.json` にコピーし、OCR DB・日本語検索 index・SQLite 拡張の絶対パスを設定します。日本語検索は必須で、index / 拡張が利用できない間は検索要求が拒否されます（通常検索だけへのフォールバックはありません）。開発時は `publicBaseUrl` を `http://127.0.0.1:5173/web/`、`cookieSecure` を `false` にします。本番では HTTPS URL と `true` に戻します。
+4. `npm run token:dev -- create --name owner` でログイントークンを発行します。
+5. `npm run dev` で開発サーバーを起動します。
 
 lockfile を生成した後の通常のクリーンインストールでは `npm ci` を使用できます。本番では `npm run build` の後に `npm start` を使用します。
 

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getJapaneseSearchAvailability } from "./japanese-search-policy.js";
+import {
+  createJapaneseSearchStatusResponse,
+  createJapaneseSearchUnavailableResponse,
+  getJapaneseSearchAvailability,
+  isJapaneseSearchAvailabilityCode,
+  runJapaneseSearchWhenReady,
+} from "./japanese-search-policy.js";
 const status = (state: "starting" | "ready" | "recovering" | "unavailable" | "closed") => ({ state, code: state, retryable: state === "starting" || state === "recovering" });
 test("disabled configuration and missing instance are unavailable", () => {
   assert.equal(getJapaneseSearchAvailability(false, null, null).state, "unavailable");
@@ -18,7 +24,6 @@ test("Worker startup, ready, recovery and terminal failure are distinguished", (
   assert.equal(getJapaneseSearchAvailability(true, null, status("closed")).state, "unavailable");
 });
 
-import { createJapaneseSearchUnavailableResponse, isJapaneseSearchAvailabilityCode } from "./japanese-search-policy.js";
 test("only Japanese search readiness failures produce the dedicated 503 response", async () => {
   const unavailable = getJapaneseSearchAvailability(false, null, null);
   const response = createJapaneseSearchUnavailableResponse(unavailable);
@@ -35,7 +40,6 @@ test("generic service busy responses are not classified as Japanese search failu
   assert.equal(isJapaneseSearchAvailabilityCode("SEARCH_BUSY"), false);
 });
 
-import { runJapaneseSearchWhenReady } from "./japanese-search-policy.js";
 test("required Japanese search gate never invokes standard-only search while unavailable", async () => {
   let called = false;
   const gate = await runJapaneseSearchWhenReady(
@@ -74,7 +78,6 @@ test("failed readiness wait prevents search execution", async () => {
   assert.equal(called, false);
 });
 
-import { createJapaneseSearchStatusResponse } from "./japanese-search-policy.js";
 test("status endpoint rejects unauthenticated callers without initializing search", async () => {
   let availabilityRead = false;
   const response = createJapaneseSearchStatusResponse(false, () => {
