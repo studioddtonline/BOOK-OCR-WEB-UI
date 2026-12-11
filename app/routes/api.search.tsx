@@ -82,6 +82,9 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
     const japaneseReady = runtime.config.japaneseSearch.enabled
       ? await runtime.japaneseReady
       : false;
+    if (!runtime.config.japaneseSearch.enabled || runtime.japaneseUnavailable || !japaneseReady) {
+      return jsonError(runtime.japaneseUnavailableReason ?? "日本語検索を利用できません。日本語検索 index と Worker の状態を確認してください。", 503);
+    }
     const result = await runtime.search.search({
       query,
       limit: limit as number,
@@ -90,9 +93,8 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
     }, request.signal);
     return Response.json({
       result,
-      japaneseEnabled: runtime.config.japaneseSearch.enabled,
-      japaneseUnavailable: runtime.japaneseUnavailable ||
-        (runtime.config.japaneseSearch.enabled && !japaneseReady),
+      japaneseEnabled: true,
+      japaneseUnavailable: false,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof SearchCancelledError || request.signal.aborted) {
@@ -105,7 +107,7 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
       return jsonError("データベースが使用中です。少し待ってから再試行してください。", 503);
     }
     if (error instanceof SearchUnavailableError) {
-      return jsonError("検索機能を利用できません。日本語検索 index と検索エンジンの状態を確認してください。", 503);
+      return jsonError("日本語検索を利用できません。日本語検索 index と Worker の状態を確認してください。", 503);
     }
     return jsonError("検索を実行できませんでした。検索条件と DB の状態を確認してください。", 500);
   }
