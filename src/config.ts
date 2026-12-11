@@ -65,8 +65,8 @@ export function loadConfig(): AppConfig {
     },
     japaneseSearch: {
       enabled,
-      ...(japanese.indexPath ? { indexPath: string(japanese.indexPath, "japaneseSearch.indexPath") } : {}),
-      ...(japanese.extensionPath ? { extensionPath: string(japanese.extensionPath, "japaneseSearch.extensionPath") } : {}),
+      ...(japanese.indexPath !== undefined ? { indexPath: string(japanese.indexPath, "japaneseSearch.indexPath") } : {}),
+      ...(japanese.extensionPath !== undefined ? { extensionPath: string(japanese.extensionPath, "japaneseSearch.extensionPath") } : {}),
       busyTimeoutMs: integer(japanese.busyTimeoutMs ?? 500, "japaneseSearch.busyTimeoutMs", 0, 120000),
       maxLimit: integer(japanese.maxLimit ?? 20, "japaneseSearch.maxLimit", 1, 50),
       maxPendingRequests: integer(japanese.maxPendingRequests ?? 4, "japaneseSearch.maxPendingRequests", 1, 64),
@@ -79,13 +79,16 @@ export function loadConfig(): AppConfig {
   if (result.search.defaultLimit > result.search.maxLimit) throw new Error("search.defaultLimit must not exceed search.maxLimit");
   if (!isAbsolute(result.database.path) || !isAbsolute(result.auth.databasePath)) throw new Error("Database paths must be absolute");
   if (resolve(result.database.path) === resolve(result.auth.databasePath)) throw new Error("OCR DB and auth DB must be separate files");
-  if (enabled && (!result.japaneseSearch.indexPath || !result.japaneseSearch.extensionPath)) {
-    throw new Error("Japanese search requires indexPath and extensionPath");
+  if (result.japaneseSearch.indexPath && !isAbsolute(result.japaneseSearch.indexPath)) {
+    throw new Error("Japanese search index path must be absolute");
   }
-  if (enabled && (!isAbsolute(result.japaneseSearch.indexPath!) || !isAbsolute(result.japaneseSearch.extensionPath!))) {
-    throw new Error("Japanese search paths must be absolute");
+  if (result.japaneseSearch.extensionPath && !isAbsolute(result.japaneseSearch.extensionPath)) {
+    throw new Error("Japanese search extension path must be absolute");
   }
-  if (enabled && (resolve(result.japaneseSearch.indexPath!) === resolve(result.database.path) || resolve(result.japaneseSearch.indexPath!) === resolve(result.auth.databasePath))) {
+  if (result.japaneseSearch.indexPath && (
+    resolve(result.japaneseSearch.indexPath) === resolve(result.database.path) ||
+    resolve(result.japaneseSearch.indexPath) === resolve(result.auth.databasePath)
+  )) {
     throw new Error("Japanese search index must be separate from OCR and auth databases");
   }
   return result;

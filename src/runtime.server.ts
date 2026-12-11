@@ -62,16 +62,20 @@ export function getRuntime(): Runtime {
   if (runtime) return runtime;
   const auth = getAuthRuntime();
   const database = openOcrDatabase(auth.config);
+  const japaneseConfigured = auth.config.japaneseSearch.enabled &&
+    !!auth.config.japaneseSearch.indexPath && !!auth.config.japaneseSearch.extensionPath;
   let search: OcrSearch;
-  let japaneseUnavailable = !auth.config.japaneseSearch.enabled;
-  let japaneseUnavailableReason: string | null = auth.config.japaneseSearch.enabled
-    ? null
-    : "日本語検索が設定で無効です。日本語検索 index を有効にしてサーバーを再起動してください。";
+  let japaneseUnavailable = !japaneseConfigured;
+  let japaneseUnavailableReason: string | null = !auth.config.japaneseSearch.enabled
+    ? "日本語検索が設定で無効です。日本語検索 index を有効にしてサーバーを再起動してください。"
+    : !japaneseConfigured
+      ? "日本語検索 index または SQLite 拡張のパスが未設定です。運用手順に従って index と拡張を準備してください。"
+      : null;
   try {
     search = new OcrSearch({
       database,
       standard: auth.config.search,
-      ...(auth.config.japaneseSearch.enabled ? {
+      ...(japaneseConfigured ? {
         japanese: {
           indexPath: auth.config.japaneseSearch.indexPath!,
           extensionPath: auth.config.japaneseSearch.extensionPath!,
@@ -82,11 +86,12 @@ export function getRuntime(): Runtime {
       } : {}),
     });
   } catch (error) {
-    if (!auth.config.japaneseSearch.enabled) {
+    if (!japaneseConfigured) {
       database.close();
       throw error;
     }
     try {
+      // Keep SSR and login available; the API gate must reject every search in this state.
       search = new OcrSearch({ database, standard: auth.config.search });
       japaneseUnavailable = true;
       japaneseUnavailableReason = "日本語検索 index または Worker を初期化できませんでした。index の状態と設定を確認し、サーバーを再起動してください。";
@@ -95,11 +100,11 @@ export function getRuntime(): Runtime {
       throw fallbackError;
     }
   }
-  const japaneseReady = !auth.config.japaneseSearch.enabled || japaneseUnavailable
+  const japaneseReady = !japaneseConfigured || japaneseUnavailable
     ? Promise.resolve(false)
     : search.ready(AbortSignal.timeout(180_000)).then(() => true).catch(() => false);
   runtime = { ...auth, database, search, japaneseReady, japaneseUnavailable, japaneseUnavailableReason };
-  if (auth.config.japaneseSearch.enabled && !japaneseUnavailable) {
+  if (japaneseConfigured && !japaneseUnavailable) {
     void japaneseReady.then((ready) => {
       if (!ready && runtime?.search === search) {
         runtime.japaneseUnavailable = true;

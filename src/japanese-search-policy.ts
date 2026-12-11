@@ -1,0 +1,15 @@
+export type JapaneseSearchAvailabilityState = "initializing" | "ready" | "recovering" | "unavailable";
+export interface JapaneseSearchStatusLike { state: "starting" | "ready" | "recovering" | "unavailable" | "closed"; code: string; retryable: boolean; }
+export interface JapaneseSearchAvailability { state: JapaneseSearchAvailabilityState; code: string; message: string; }
+export function getJapaneseSearchAvailability(enabled: boolean, unavailableReason: string | null, status: JapaneseSearchStatusLike | null): JapaneseSearchAvailability {
+  if (!enabled) return { state: "unavailable", code: "JAPANESE_SEARCH_UNAVAILABLE", message: unavailableReason ?? "日本語検索が設定で無効です。日本語検索 index を設定してサーバーを再起動してください。" };
+  if (unavailableReason) return { state: "unavailable", code: "JAPANESE_SEARCH_UNAVAILABLE", message: unavailableReason };
+  if (!status) return { state: "unavailable", code: "JAPANESE_SEARCH_UNAVAILABLE", message: "日本語検索 index または Worker が利用できません。設定と起動ログを確認してください。" };
+  switch (status.state) {
+    case "ready": return { state: "ready", code: "JAPANESE_SEARCH_READY", message: "日本語検索を利用できます。" };
+    case "starting": return { state: "initializing", code: "JAPANESE_SEARCH_INITIALIZING", message: "日本語検索 Worker を初期化しています。完了するまで検索要求は待機します。" };
+    case "recovering": return { state: "recovering", code: "JAPANESE_SEARCH_RECOVERING", message: "日本語検索 Worker を復旧しています。復旧完了まで検索できません。" };
+    case "unavailable":
+    case "closed": return { state: "unavailable", code: "JAPANESE_SEARCH_UNAVAILABLE", message: "日本語検索 Worker を利用できません。index と Worker の状態を確認し、サーバーを再起動してください。" };
+  }
+}
