@@ -73,3 +73,23 @@ test("failed readiness wait prevents search execution", async () => {
   assert.equal(gate.state, "unavailable");
   assert.equal(called, false);
 });
+
+import { createJapaneseSearchStatusResponse } from "./japanese-search-policy.js";
+test("status endpoint rejects unauthenticated callers without initializing search", async () => {
+  let availabilityRead = false;
+  const response = createJapaneseSearchStatusResponse(false, () => {
+    availabilityRead = true;
+    return getJapaneseSearchAvailability(true, null, status("ready"));
+  });
+  assert.equal(response.status, 401);
+  assert.equal(availabilityRead, false);
+  const body = await response.json() as { code: string };
+  assert.equal(body.code, "AUTH_REQUIRED");
+});
+test("authenticated status response exposes the current readiness state", async () => {
+  const response = createJapaneseSearchStatusResponse(true, () => getJapaneseSearchAvailability(true, null, status("recovering")));
+  assert.equal(response.status, 200);
+  const body = await response.json() as { state: string; code: string };
+  assert.equal(body.state, "recovering");
+  assert.equal(body.code, "JAPANESE_SEARCH_RECOVERING");
+});

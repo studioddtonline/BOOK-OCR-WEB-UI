@@ -44,3 +44,16 @@ export async function runJapaneseSearchWhenReady<T>(
   if (availability.state !== "ready") return { state: "unavailable", availability };
   return { state: "ready", availability, result: await executeSearch() };
 }
+
+export function createJapaneseSearchStatusResponse(
+  authorized: boolean,
+  getAvailability: () => JapaneseSearchAvailability,
+): Response {
+  if (!authorized) {
+    return Response.json({ error: "ログインが必要です。", code: "AUTH_REQUIRED" }, {
+      status: 401,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  return Response.json(getAvailability(), { headers: { "Cache-Control": "no-store" } });
+}
