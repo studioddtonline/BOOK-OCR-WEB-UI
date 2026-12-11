@@ -34,6 +34,7 @@ interface SearchApiResponse {
     offset: number;
     limit: number;
     hasMore: boolean;
+    totalCount: number;
   };
   japaneseEnabled: boolean;
   japaneseUnavailable: boolean;
@@ -115,6 +116,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
   const [results, setResults] = useState<OcrSearchHit[]>([]);
   const [lastQuery, setLastQuery] = useState<QueryNode | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(initialQueryError);
   const [japaneseEnabled, setJapaneseEnabled] = useState(initialJapaneseEnabled);
@@ -133,6 +135,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       setResults([]);
       setLastQuery(null);
       setHasMore(false);
+      setTotalCount(null);
     }
 
     try {
@@ -151,12 +154,14 @@ export function SearchBuilder(props: SearchBuilderProps) {
         }
         throw new Error("error" in payload && payload.error ? payload.error : "検索に失敗しました。");
       }
-      if (!("result" in payload) || !payload.result || !Array.isArray(payload.result.results)) {
+      if (!("result" in payload) || !payload.result || !Array.isArray(payload.result.results) ||
+          !Number.isSafeInteger(payload.result.totalCount) || payload.result.totalCount < 0) {
         throw new Error("検索サーバーから不正な応答を受け取りました。");
       }
 
       setResults((current) => append ? [...current, ...payload.result.results] : payload.result.results);
       setHasMore(payload.result.hasMore);
+      setTotalCount(payload.result.totalCount);
       setLastQuery(query);
       setJapaneseEnabled(payload.japaneseEnabled);
       setJapaneseUnavailable(payload.japaneseUnavailable);
@@ -194,6 +199,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     setResults([]);
     setLastQuery(null);
     setHasMore(false);
+    setTotalCount(null);
     setError(null);
   }
 
@@ -398,7 +404,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       <section className="search-results" aria-live="polite">
         <div className="search-results-heading">
           <h2>検索結果</h2>
-          <span className="meta">{results.length} 件</span>
+          <span className="meta">総ヒット数 {totalCount ?? "—"} 件 · 表示中 {results.length} 件</span>
         </div>
         {results.map((hit) => (
           <article className="result" key={hit.id}>
