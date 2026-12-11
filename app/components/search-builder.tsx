@@ -23,8 +23,7 @@ interface SearchBuilderProps {
   initialQueryError: string | null;
   limits: SearchBuilderLimits;
   defaultLimit: number;
-  japaneseUnavailable: boolean;
-  japaneseUnavailableReason: string | null;
+  japaneseSearchStatus: import("../../src/japanese-search-policy.js").JapaneseSearchAvailability;
 }
 
 interface SearchApiResponse {
@@ -100,8 +99,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     initialQueryError,
     limits,
     defaultLimit,
-    japaneseUnavailable: initialJapaneseUnavailable,
-    japaneseUnavailableReason,
+    japaneseSearchStatus: initialJapaneseSearchStatus,
   } = props;
 
   const idCounter = useRef(0);
@@ -117,8 +115,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(initialQueryError);
-  const [japaneseUnavailable, setJapaneseUnavailable] = useState(initialJapaneseUnavailable);
-  const [japaneseUnavailableMessage, setJapaneseUnavailableMessage] = useState(japaneseUnavailableReason);
+  const [japaneseSearchStatus, setJapaneseSearchStatus] = useState(initialJapaneseSearchStatus);
   const controller = useRef<AbortController | null>(null);
   const requestSequence = useRef(0);
 
@@ -147,9 +144,14 @@ export function SearchBuilder(props: SearchBuilderProps) {
       const payload = await response.json() as SearchApiResponse | { error?: string };
       if (sequence !== requestSequence.current) return;
       if (!response.ok) {
-        if (response.status === 503 && "error" in payload && payload.error) {
-          setJapaneseUnavailable(true);
-          setJapaneseUnavailableMessage(payload.error);
+        if ("code" in payload && typeof payload.code === "string" &&
+            ["JAPANESE_SEARCH_UNAVAILABLE", "JAPANESE_SEARCH_RECOVERING", "JAPANESE_SEARCH_INITIALIZING"].includes(payload.code)) {
+          setJapaneseSearchStatus({
+            state: payload.code === "JAPANESE_SEARCH_RECOVERING" ? "recovering" :
+              payload.code === "JAPANESE_SEARCH_INITIALIZING" ? "initializing" : "unavailable",
+            code: payload.code,
+            message: "error" in payload && payload.error ? payload.error : "日本語検索を利用できません。",
+          });
         }
         if (response.status === 401) {
           throw new Error("ログイン期限が切れています。ログインし直してください。");
@@ -165,6 +167,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       setHasMore(payload.result.hasMore);
       setTotalCount(payload.result.totalCount);
       setLastQuery(query);
+      setJapaneseSearchStatus({ state: "ready", code: "JAPANESE_SEARCH_READY", message: "日本語検索を利用できます。" });
 
       const url = new URL(window.location.href);
       url.searchParams.set("q", JSON.stringify(query));
@@ -183,6 +186,28 @@ export function SearchBuilder(props: SearchBuilderProps) {
       controller.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (japaneseSearchStatus.state !== "initializing" && japaneseSearchStatus.state !== "recovering") return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const response = await fetch(new URL("api/search/status", window.location.href), { credentials: "same-origin", cache: "no-store" });
+        if (response.ok) {
+          const next = await response.json() as typeof initialJapaneseSearchStatus;
+          if (!stopped && next && ["initializing", "ready", "recovering", "unavailable"].includes(next.state)) {
+            setJapaneseSearchStatus(next);
+            if (next.state === "initializing" || next.state === "recovering") timer = setTimeout(() => void poll(), 1000);
+            return;
+          }
+        }
+      } catch { /* A status polling error is not a search error. */ }
+      if (!stopped) timer = setTimeout(() => void poll(), 3000);
+    };
+    timer = setTimeout(() => void poll(), 500);
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, [japaneseSearchStatus.state]);
 
   const metrics = measureQuery(toQueryNode(expression));
   const canSearch = hasPositiveTerm(expression) &&
@@ -397,7 +422,12 @@ export function SearchBuilder(props: SearchBuilderProps) {
           </button>
         </div>
         {error ? <p className="error" role="alert">{error}</p> : null}
-        {japaneseUnavailable ? <p className="notice" role="status">{japaneseUnavailableMessage ?? "日本語検索を利用できません。設定と index の状態を確認してください。"} 通常検索へのフォールバックは行いません。</p> : null}
+        {japaneseSearchStatus.state !== "ready" ? (
+          <p className="notice" role="status">
+            {japaneseSearchStatus.message}
+            {japaneseSearchStatus.state === "unavailable" ? " 通常検索へのフォールバックは行いません。" : null}
+          </p>
+        ) : null}
       </section>
 
       <section className="search-results" aria-live="polite">
