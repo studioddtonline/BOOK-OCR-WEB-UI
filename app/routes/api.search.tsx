@@ -42,7 +42,7 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
   try {
     const execution = await runJapaneseSearchWhenReady(
       () => getJapaneseSearchAvailability(runtime.config.japaneseSearch.enabled, runtime.japaneseUnavailableReason, runtime.search.getJapaneseStatus()),
-      () => runtime.japaneseReady,
+      () => runtime.search.ready(request.signal),
       () => runtime.search.search({ query, limit: limit as number, offset: offset as number, includeTotalCount: true }, request.signal),
     );
     if (execution.state === "unavailable") {

@@ -13,8 +13,6 @@ export interface AuthRuntime {
 export interface Runtime extends AuthRuntime {
   database: DatabaseSync;
   search: OcrSearch;
-  japaneseReady: Promise<boolean>;
-  japaneseUnavailable: boolean;
   japaneseUnavailableReason: string | null;
 }
 
@@ -65,7 +63,6 @@ export function getRuntime(): Runtime {
   const japaneseConfigured = auth.config.japaneseSearch.enabled &&
     !!auth.config.japaneseSearch.indexPath && !!auth.config.japaneseSearch.extensionPath;
   let search: OcrSearch;
-  let japaneseUnavailable = !japaneseConfigured;
   let japaneseUnavailableReason: string | null = !auth.config.japaneseSearch.enabled
     ? "日本語検索が設定で無効です。日本語検索 index を有効にしてサーバーを再起動してください。"
     : !japaneseConfigured
@@ -93,27 +90,14 @@ export function getRuntime(): Runtime {
     try {
       // Keep SSR and login available; the API gate must reject every search in this state.
       search = new OcrSearch({ database, standard: auth.config.search });
-      japaneseUnavailable = true;
       japaneseUnavailableReason = "日本語検索 index または Worker を初期化できませんでした。index の状態と設定を確認し、サーバーを再起動してください。";
     } catch (fallbackError) {
       database.close();
       throw fallbackError;
     }
   }
-  const japaneseReady = !japaneseConfigured || japaneseUnavailable
-    ? Promise.resolve(false)
-    : search.ready(AbortSignal.timeout(180_000)).then(() => true).catch(() => false);
-  runtime = { ...auth, database, search, japaneseReady, japaneseUnavailable, japaneseUnavailableReason };
-  if (japaneseConfigured && !japaneseUnavailable) {
-    void japaneseReady.then((ready) => {
-      if (!ready && runtime?.search === search) {
-        runtime.japaneseUnavailable = true;
-        const status = search.getJapaneseStatus();
-        runtime.japaneseUnavailableReason = status?.code === "JAPANESE_INDEX_INITIALIZATION_FAILED"
-          ? "日本語検索 index の初期化に失敗しました。index と SQLite 拡張の設定を確認してください。"
-          : "日本語検索 Worker を起動できませんでした。index と Worker の状態を確認し、サーバーを再起動してください。";
-      }
-    });
-  }
+  // Worker readiness is exposed by getJapaneseStatus(); do not impose a second
+  // startup timeout here because OCR-SEARCH already owns bounded Worker recovery.
+  runtime = { ...auth, database, search, japaneseUnavailableReason };
   return runtime;
 }
