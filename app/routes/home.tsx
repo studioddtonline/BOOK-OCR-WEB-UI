@@ -15,6 +15,7 @@ import {
   canonicalRootRedirectLocation,
 } from "../../src/routing.js";
 import { SearchBuilder } from "../components/search-builder.js";
+import { getJapaneseSearchAvailability } from "../../src/japanese-search-policy.js";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const runtime = getRuntime();
@@ -38,7 +39,11 @@ export async function loader({ request }: Route.LoaderArgs) {
     }
   }
 
-  const japaneseReady = await runtime.japaneseReady;
+  const japaneseSearchStatus = getJapaneseSearchAvailability(
+    runtime.config.japaneseSearch.enabled,
+    runtime.japaneseUnavailableReason,
+    runtime.search.getJapaneseStatus(),
+  );
 
   return {
     initialQuery,
@@ -50,10 +55,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       maxTermCodePoints: MAX_QUERY_TERM_CODE_POINTS,
     },
     defaultLimit: runtime.config.search.defaultLimit,
-    japaneseUnavailable: runtime.japaneseUnavailable || !japaneseReady,
-    japaneseUnavailableReason: runtime.japaneseUnavailableReason ?? (!japaneseReady
-      ? "日本語検索 Worker を起動できませんでした。index と Worker の状態を確認し、サーバーを再起動してください。"
-      : null),
+    japaneseSearchStatus,
   };
 }
 
@@ -63,8 +65,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
     initialQueryError,
     limits,
     defaultLimit,
-    japaneseUnavailable,
-    japaneseUnavailableReason,
+    japaneseSearchStatus,
   } = loaderData;
 
   return (
@@ -78,8 +79,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         initialQueryError={initialQueryError}
         limits={limits}
         defaultLimit={defaultLimit}
-        japaneseUnavailable={japaneseUnavailable}
-        japaneseUnavailableReason={japaneseUnavailableReason}
+        japaneseSearchStatus={japaneseSearchStatus}
       />
     </>
   );
