@@ -123,6 +123,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
   const [error, setError] = useState(initialQueryError);
   const [japaneseEnabled, setJapaneseEnabled] = useState(initialJapaneseEnabled);
   const [japaneseUnavailable, setJapaneseUnavailable] = useState(initialJapaneseUnavailable);
+  const [japaneseUnavailableMessage, setJapaneseUnavailableMessage] = useState(japaneseUnavailableReason);
   const controller = useRef<AbortController | null>(null);
   const requestSequence = useRef(0);
 
@@ -151,6 +152,10 @@ export function SearchBuilder(props: SearchBuilderProps) {
       const payload = await response.json() as SearchApiResponse | { error?: string };
       if (sequence !== requestSequence.current) return;
       if (!response.ok) {
+        if (response.status === 503 && "error" in payload && payload.error) {
+          setJapaneseUnavailable(true);
+          setJapaneseUnavailableMessage(payload.error);
+        }
         if (response.status === 401) {
           throw new Error("ログイン期限が切れています。ログインし直してください。");
         }
@@ -399,7 +404,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
           </button>
         </div>
         {error ? <p className="error" role="alert">{error}</p> : null}
-        {japaneseUnavailable ? <p className="notice" role="status">{japaneseUnavailableReason ?? "日本語検索を利用できません。設定と index の状態を確認してください。"} 通常検索へのフォールバックは行いません。</p> : null}
+        {japaneseUnavailable ? <p className="notice" role="status">{japaneseUnavailableMessage ?? "日本語検索を利用できません。設定と index の状態を確認してください。"} 通常検索へのフォールバックは行いません。</p> : null}
       </section>
 
       <section className="search-results" aria-live="polite">
