@@ -13,3 +13,16 @@ export function getJapaneseSearchAvailability(enabled: boolean, unavailableReaso
     case "closed": return { state: "unavailable", code: "JAPANESE_SEARCH_UNAVAILABLE", message: "日本語検索 Worker を利用できません。index と Worker の状態を確認し、サーバーを再起動してください。" };
   }
 }
+
+export function createJapaneseSearchUnavailableResponse(availability: JapaneseSearchAvailability): Response | null {
+  if (availability.state === "ready") return null;
+  return Response.json(
+    { error: availability.message, code: availability.code },
+    { status: 503, headers: { "Cache-Control": "no-store" } },
+  );
+}
+export function isJapaneseSearchAvailabilityCode(code: unknown): boolean {
+  return code === "JAPANESE_SEARCH_UNAVAILABLE" ||
+    code === "JAPANESE_SEARCH_RECOVERING" ||
+    code === "JAPANESE_SEARCH_INITIALIZING";
+}

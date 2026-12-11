@@ -3,7 +3,7 @@ import type { Route } from "./+types/api.search";
 import type { QueryNode } from "ocr-search";
 import { assertSameOrigin, readCookie } from "../../src/auth/http.js";
 import { getAuthRuntime, getRuntime } from "../../src/runtime.server.js";
-import { getJapaneseSearchAvailability } from "../../src/japanese-search-policy.js";
+import { createJapaneseSearchUnavailableResponse, getJapaneseSearchAvailability } from "../../src/japanese-search-policy.js";
 const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_OFFSET = 1_000_000;
 function jsonError(message: string, status: number, code?: string): Response {
@@ -33,14 +33,20 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
   if (!Number.isSafeInteger(limit) || (limit as number) < 1 || (limit as number) > auth.config.search.maxLimit) return jsonError(`検索件数は1〜${auth.config.search.maxLimit}の整数で指定してください。`, 400, "INVALID_LIMIT");
   if (!Number.isSafeInteger(offset) || (offset as number) < 0 || (offset as number) > MAX_OFFSET) return jsonError(`検索位置は0〜${MAX_OFFSET}の整数で指定してください。`, 400, "INVALID_OFFSET");
 
-  const runtime = getRuntime();
+  let runtime: ReturnType<typeof getRuntime>;
+  try {
+    runtime = getRuntime();
+  } catch {
+    return jsonError("検索データベースまたは検索エンジンを初期化できませんでした。", 500, "SEARCH_INITIALIZATION_FAILED");
+  }
   try {
     let availability = getJapaneseSearchAvailability(runtime.config.japaneseSearch.enabled, runtime.japaneseUnavailableReason, runtime.search.getJapaneseStatus());
     if (availability.state === "initializing") {
       await runtime.japaneseReady;
       availability = getJapaneseSearchAvailability(runtime.config.japaneseSearch.enabled, runtime.japaneseUnavailableReason, runtime.search.getJapaneseStatus());
     }
-    if (availability.state !== "ready") return jsonError(availability.message, 503, availability.code);
+    const unavailableResponse = createJapaneseSearchUnavailableResponse(availability);
+    if (unavailableResponse) return unavailableResponse;
     const result = await runtime.search.search({ query, limit: limit as number, offset: offset as number, includeTotalCount: true }, request.signal);
     return Response.json({ result }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -49,7 +55,8 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
     if (error instanceof SearchBusyError) return jsonError("データベースまたは検索 Worker が使用中です。少し待ってから再試行してください。", 503, "SEARCH_BUSY");
     if (error instanceof SearchUnavailableError || error instanceof SearchWorkerError) {
       const availability = getJapaneseSearchAvailability(runtime.config.japaneseSearch.enabled, runtime.japaneseUnavailableReason, runtime.search.getJapaneseStatus());
-      if (availability.state !== "ready") return jsonError(availability.message, 503, availability.code);
+      const unavailableResponse = createJapaneseSearchUnavailableResponse(availability);
+      if (unavailableResponse) return unavailableResponse;
       return jsonError("日本語検索 Worker の処理に失敗しました。状態を確認して再試行してください。", 503, "JAPANESE_SEARCH_TRANSIENT_FAILURE");
     }
     return jsonError("検索を実行できませんでした。検索条件と DB の状態を確認してください。", 500, "SEARCH_FAILED");

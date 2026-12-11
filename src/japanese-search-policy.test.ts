@@ -17,3 +17,20 @@ test("Worker startup, ready, recovery and terminal failure are distinguished", (
   assert.equal(getJapaneseSearchAvailability(true, null, status("unavailable")).state, "unavailable");
   assert.equal(getJapaneseSearchAvailability(true, null, status("closed")).state, "unavailable");
 });
+
+import { createJapaneseSearchUnavailableResponse, isJapaneseSearchAvailabilityCode } from "./japanese-search-policy.js";
+test("only Japanese search readiness failures produce the dedicated 503 response", async () => {
+  const unavailable = getJapaneseSearchAvailability(false, null, null);
+  const response = createJapaneseSearchUnavailableResponse(unavailable);
+  assert.ok(response);
+  assert.equal(response.status, 503);
+  const body = await response.json() as { code: string };
+  assert.equal(body.code, "JAPANESE_SEARCH_UNAVAILABLE");
+  const ready = getJapaneseSearchAvailability(true, null, status("ready"));
+  assert.equal(createJapaneseSearchUnavailableResponse(ready), null);
+});
+test("generic service busy responses are not classified as Japanese search failures", () => {
+  assert.equal(isJapaneseSearchAvailabilityCode("JAPANESE_SEARCH_UNAVAILABLE"), true);
+  assert.equal(isJapaneseSearchAvailabilityCode("JAPANESE_SEARCH_RECOVERING"), true);
+  assert.equal(isJapaneseSearchAvailabilityCode("SEARCH_BUSY"), false);
+});
