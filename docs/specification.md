@@ -238,3 +238,5 @@ Web UI は OAuth 認可サーバーではない。外部 OAuth クライアン�
 - トークン失効時の関連セッション一括失効
 - 利用者・権限ロールの細分化
 - MCP と共有可能な認証・OAuth コアの独立 package 化（初期実装では共有・結合しない）
+- Boolean 検索式ビルダーから `term.match: "phrase"` を指定する UI（OCR-SEARCH は順序付き日本語 phrase 検索をサポートするが、現行ビルダーには指定 UI がない）
+- OCR-SEARCH の request-scoped diagnostics（`summary` / `detail`）の運用者向け UI/API 連携。現行 Web API は diagnostics execution option を渡しておらず、`detail` は SQL template を含むため運用者限定の認可・表示方針を別途定義する
