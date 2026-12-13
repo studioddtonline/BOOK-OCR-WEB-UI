@@ -35,12 +35,27 @@ class RequestTooLargeError extends Error {
   }
 }
 
-function summaryDiagnostics(value: unknown): Omit<SearchDiagnostics, "detail"> | undefined {
+type SummarySearchDiagnostics = Omit<SearchDiagnostics, "detail" | "level"> & { level: "summary" };
+
+function summaryDiagnostics(value: unknown): SummarySearchDiagnostics | undefined {
   if (!value || typeof value !== "object") return undefined;
   const diagnostics = value as SearchDiagnostics;
-  if (diagnostics.level !== "summary") return undefined;
-  const { detail: _detail, ...summary } = diagnostics;
-  return summary;
+  if (diagnostics.level !== "summary" || !diagnostics.stages || !diagnostics.counts) return undefined;
+  return {
+    schemaVersion: 1,
+    requestId: diagnostics.requestId,
+    level: "summary",
+    outcome: diagnostics.outcome,
+    mode: diagnostics.mode,
+    stages: {
+      parse: { ...diagnostics.stages.parse },
+      tokenize: { ...diagnostics.stages.tokenize },
+      compile: { ...diagnostics.stages.compile },
+      database: { ...diagnostics.stages.database },
+    },
+    counts: { ...diagnostics.counts },
+    totalDurationMs: diagnostics.totalDurationMs,
+  };
 }
 
 function jsonError(
