@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { OcrSearchHit, QueryNode } from "ocr-search";
+import type { OcrSearchHit, QueryNode, SearchDiagnostics } from "ocr-search";
 import { isJapaneseSearchAvailabilityCode } from "../../src/japanese-search-policy.js";
 import {
   createInitialExpression,
@@ -29,6 +29,7 @@ interface SearchBuilderProps {
 }
 
 interface SearchApiResponse {
+  diagnostics?: Omit<SearchDiagnostics, "detail">;
   result: {
     results: OcrSearchHit[];
     returned: number;
@@ -115,13 +116,15 @@ export function SearchBuilder(props: SearchBuilderProps) {
   const [lastQuery, setLastQuery] = useState<QueryNode | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [diagnosticsEnabled, setDiagnosticsEnabled] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<Omit<SearchDiagnostics, "detail"> | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(initialQueryError);
   const [japaneseSearchStatus, setJapaneseSearchStatus] = useState(initialJapaneseSearchStatus);
   const controller = useRef<AbortController | null>(null);
   const requestSequence = useRef(0);
 
-  async function runSearch(query: QueryNode, offset: number, append: boolean): Promise<void> {
+  async function runSearch(query: QueryNode, offset: number, append: boolean, includeDiagnostics = diagnosticsEnabled): Promise<void> {
     controller.current?.abort();
     const currentController = new AbortController();
     controller.current = currentController;
@@ -133,6 +136,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       setLastQuery(null);
       setHasMore(false);
       setTotalCount(null);
+      setDiagnostics(null);
     }
 
     try {
@@ -140,12 +144,13 @@ export function SearchBuilder(props: SearchBuilderProps) {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query, limit: defaultLimit, offset }),
+        body: JSON.stringify({ query, limit: defaultLimit, offset, ...(includeDiagnostics ? { diagnostics: true } : {}) }),
         signal: currentController.signal,
       });
-      const payload = await response.json() as SearchApiResponse | { error?: string };
+      const payload = await response.json() as SearchApiResponse | { error?: string; diagnostics?: Omit<SearchDiagnostics, "detail"> };
       if (sequence !== requestSequence.current) return;
       if (!response.ok) {
+        setDiagnostics("diagnostics" in payload ? payload.diagnostics ?? null : null);
         if ("code" in payload && isJapaneseSearchAvailabilityCode(payload.code) && typeof payload.code === "string") {
           setJapaneseSearchStatus({
             state: payload.code === "JAPANESE_SEARCH_RECOVERING" ? "recovering" :
@@ -167,6 +172,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
       setResults((current) => append ? [...current, ...payload.result.results] : payload.result.results);
       setHasMore(payload.result.hasMore);
       setTotalCount(payload.result.totalCount);
+      setDiagnostics(payload.diagnostics ?? null);
       setLastQuery(query);
       setJapaneseSearchStatus({ state: "ready", code: "JAPANESE_SEARCH_READY", message: "日本語検索を利用できます。" });
 
@@ -433,6 +439,13 @@ export function SearchBuilder(props: SearchBuilderProps) {
           <p className="meta">AST 上限: {limits.maxNodes} ノード・深さ {limits.maxDepth}・グループ内 {limits.maxChildren} 条件・検索語 {limits.maxTermCodePoints} コードポイント</p>
         </div>
         {renderGroup(expression, 1, true)}
+        <div className="search-diagnostics-toggle">
+          <label>
+            <input type="checkbox" checked={diagnosticsEnabled} disabled={pending} onChange={(event) => setDiagnosticsEnabled(event.currentTarget.checked)} />
+            検索診断情報を取得
+          </label>
+          <span className="meta">実行時間・処理段階・件数のみ。SQL や検索語は含みません。</span>
+        </div>
         <div className="search-submit-row">
           <span className="meta">現在 {metrics.nodes}/{limits.maxNodes} ノード · {termCount(expression)} 検索語</span>
           <button type="button" disabled={pending || !canSearch} onClick={() => void submitSearch()}>
@@ -449,6 +462,26 @@ export function SearchBuilder(props: SearchBuilderProps) {
       </section>
 
       <section className="search-results" aria-live="polite">
+        {diagnostics ? (
+          <details className="diagnostics-panel" open>
+            <summary>検索診断情報 · {diagnostics.requestId}</summary>
+            <p className="meta">結果: {diagnostics.outcome} · 実行モード: {diagnostics.mode} · 合計 {diagnostics.totalDurationMs.toFixed(2)} ms</p>
+            <table>
+              <thead><tr><th>段階</th><th>状態</th><th>時間</th><th>コード</th></tr></thead>
+              <tbody>
+                {(Object.entries(diagnostics.stages) as Array<[keyof SearchDiagnostics["stages"], SearchDiagnostics["stages"][keyof SearchDiagnostics["stages"]]]>).map(([name, stage]) => (
+                  <tr key={name}>
+                    <th>{({ parse: "解析", tokenize: "トークン化", compile: "条件コンパイル", database: "DB検索" })[name]}</th>
+                    <td>{stage.outcome}</td>
+                    <td>{stage.durationMs === null ? "—" : `${stage.durationMs.toFixed(2)} ms`}</td>
+                    <td>{stage.code ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="meta">AST {diagnostics.counts.astNodes ?? "—"} ノード · 検索語 {diagnostics.counts.terms ?? "—"} · フレーズ {diagnostics.counts.phraseTerms ?? "—"} · token {diagnostics.counts.tokens ?? "—"} · 返却 {diagnostics.counts.returned ?? "—"}</p>
+          </details>
+        ) : null}
         <div className="search-results-heading">
           <h2>検索結果</h2>
           <span className="meta">総ヒット数 {totalCount ?? "—"} 件 · 表示中 {results.length} 件</span>
