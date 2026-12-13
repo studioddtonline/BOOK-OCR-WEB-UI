@@ -142,3 +142,31 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .query-group-heading label { width: 100%; }
   .query-group-heading .meta { font-size: .8rem; }
 }
+
+
+/* Request-scoped search diagnostics */
+.search-diagnostics-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .8rem;
+  margin-top: .9rem;
+}
+.search-diagnostics-toggle label {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+}
+.search-diagnostics-toggle input { width: auto; }
+.diagnostics-panel {
+  background: white;
+  border: 1px solid #d8dde3;
+  border-radius: 6px;
+  padding: .8rem 1rem;
+  margin: 0 0 1rem;
+  overflow-x: auto;
+}
+.diagnostics-panel summary { cursor: pointer; font-weight: 650; }
+.diagnostics-panel table { font-size: .9rem; }
+.diagnostics-panel th, .diagnostics-panel td { padding: .35rem .5rem; }

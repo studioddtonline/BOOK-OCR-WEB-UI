@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   SearchBusyError,
   SearchCancelledError,
@@ -6,7 +7,7 @@ import {
   SearchWorkerError,
   parseSearchQuery,
 } from "ocr-search";
-import type { QueryNode } from "ocr-search";
+import type { QueryNode, SearchDiagnostics, SearchExecutionOptions } from "ocr-search";
 import { assertSameOrigin, readCookie } from "./auth/http.js";
 import type { AuthRuntime, Runtime } from "./runtime.server.js";
 import {
@@ -34,9 +35,37 @@ class RequestTooLargeError extends Error {
   }
 }
 
-function jsonError(message: string, status: number, code?: string): Response {
+type SummarySearchDiagnostics = Omit<SearchDiagnostics, "detail" | "level"> & { level: "summary" };
+
+function summaryDiagnostics(value: unknown): SummarySearchDiagnostics | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const diagnostics = value as SearchDiagnostics;
+  if (diagnostics.level !== "summary" || !diagnostics.stages || !diagnostics.counts) return undefined;
+  return {
+    schemaVersion: 1,
+    requestId: diagnostics.requestId,
+    level: "summary",
+    outcome: diagnostics.outcome,
+    mode: diagnostics.mode,
+    stages: {
+      parse: { ...diagnostics.stages.parse },
+      tokenize: { ...diagnostics.stages.tokenize },
+      compile: { ...diagnostics.stages.compile },
+      database: { ...diagnostics.stages.database },
+    },
+    counts: { ...diagnostics.counts },
+    totalDurationMs: diagnostics.totalDurationMs,
+  };
+}
+
+function jsonError(
+  message: string,
+  status: number,
+  code?: string,
+  diagnostics?: Omit<SearchDiagnostics, "detail">,
+): Response {
   return Response.json(
-    { error: message, ...(code ? { code } : {}) },
+    { error: message, ...(code ? { code } : {}), ...(diagnostics ? { diagnostics } : {}) },
     { status, headers: { "Cache-Control": "no-store" } },
   );
 }
@@ -160,6 +189,12 @@ export function createSearchAction(dependencies: SearchApiDependencies) {
     }
 
     try {
+      const diagnosticsRequest = input.diagnostics === true
+        ? { level: "summary" as const, requestId: randomUUID() }
+        : undefined;
+      const executionOptions: SearchExecutionOptions | undefined = diagnosticsRequest
+        ? { diagnostics: diagnosticsRequest }
+        : undefined;
       const execution = await runJapaneseSearchWhenReady(
         () => getJapaneseSearchAvailability(
           runtime.config.japaneseSearch.enabled,
@@ -170,25 +205,31 @@ export function createSearchAction(dependencies: SearchApiDependencies) {
         () => runtime.search.search(
           { query, limit: limit as number, offset: offset as number, includeTotalCount: true },
           request.signal,
+          executionOptions,
         ),
       );
       if (execution.state === "unavailable") {
         return createJapaneseSearchUnavailableResponse(execution.availability) ??
           jsonError("日本語検索を利用できません。", 503, "JAPANESE_SEARCH_UNAVAILABLE");
       }
+      const diagnostics = summaryDiagnostics(execution.result.diagnostics);
+      const { diagnostics: _internalDiagnostics, ...result } = execution.result;
       return Response.json(
-        { result: execution.result },
+        { result, ...(diagnostics ? { diagnostics } : {}) },
         { headers: { "Cache-Control": "no-store" } },
       );
     } catch (error) {
+      const diagnostics = summaryDiagnostics(
+        error && typeof error === "object" ? (error as { diagnostics?: unknown }).diagnostics : undefined,
+      );
       if (error instanceof SearchCancelledError || request.signal.aborted) {
         return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
       }
       if (error instanceof SearchQueryValidationError) {
-        return jsonError(error.message, 400, "INVALID_QUERY");
+        return jsonError(error.message, 400, "INVALID_QUERY", diagnostics);
       }
       if (error instanceof SearchBusyError) {
-        return jsonError("データベースまたは検索 Worker が使用中です。少し待ってから再試行してください。", 503, "SEARCH_BUSY");
+        return jsonError("データベースまたは検索 Worker が使用中です。少し待ってから再試行してください。", 503, "SEARCH_BUSY", diagnostics);
       }
       if (error instanceof SearchUnavailableError || error instanceof SearchWorkerError) {
         const availability = getJapaneseSearchAvailability(
@@ -197,10 +238,17 @@ export function createSearchAction(dependencies: SearchApiDependencies) {
           runtime.search.getJapaneseStatus(),
         );
         const unavailableResponse = createJapaneseSearchUnavailableResponse(availability);
-        if (unavailableResponse) return unavailableResponse;
-        return jsonError("日本語検索 Worker の処理に失敗しました。状態を確認して再試行してください。", 503, "JAPANESE_SEARCH_TRANSIENT_FAILURE");
+        if (unavailableResponse) {
+          if (!diagnostics) return unavailableResponse;
+          const payload = await unavailableResponse.json() as Record<string, unknown>;
+          return Response.json(
+            { ...payload, diagnostics },
+            { status: unavailableResponse.status, headers: { "Cache-Control": "no-store" } },
+          );
+        }
+        return jsonError("日本語検索 Worker の処理に失敗しました。状態を確認して再試行してください。", 503, "JAPANESE_SEARCH_TRANSIENT_FAILURE", diagnostics);
       }
-      return jsonError("検索を実行できませんでした。検索条件と DB の状態を確認してください。", 500, "SEARCH_FAILED");
+      return jsonError("検索を実行できませんでした。検索条件と DB の状態を確認してください。", 500, "SEARCH_FAILED", diagnostics);
     }
   };
 }
