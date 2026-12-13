@@ -43,7 +43,7 @@ function jsonError(message: string, status: number, code?: string): Response {
 
 async function readBoundedBody(request: Request): Promise<string> {
   const declaredLength = request.headers.get("Content-Length");
-  if (declaredLength && /^\\d+$/.test(declaredLength.trim()) &&
+  if (declaredLength && /^\d+$/.test(declaredLength.trim()) &&
       Number(declaredLength) > MAX_SEARCH_REQUEST_BYTES) {
     throw new RequestTooLargeError();
   }
