@@ -232,6 +232,7 @@ export function SearchBuilder(props: SearchBuilderProps) {
     setLastQuery(null);
     setHasMore(false);
     setTotalCount(null);
+    setDiagnostics(null);
     setError(null);
   }
 
