@@ -187,8 +187,10 @@ test("search API reports runtime initialization failure without leaking details"
   const app = setup({ runtimeFailure: true });
   const response = await app.action(searchRequest(JSON.stringify({ query: "東京" })));
   assert.equal(response.status, 500);
-  assert.equal((await response.json() as { code: string }).code, "SEARCH_INITIALIZATION_FAILED");
-  assert.equal(await response.text().catch(() => ""), "");
+  const body = await response.json() as { code: string; error: string };
+  assert.equal(body.code, "SEARCH_INITIALIZATION_FAILED");
+  assert.equal(body.error, "検索データベースまたは検索エンジンを初期化できませんでした。");
+  assert.equal(body.error.includes("runtime unavailable"), false);
 });
 
 test("search status loader does not initialize search for unauthenticated callers", async () => {
