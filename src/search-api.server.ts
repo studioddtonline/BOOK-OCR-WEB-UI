@@ -143,14 +143,11 @@ export function createSearchAction(dependencies: SearchApiDependencies) {
     try {
       query = parseSearchQuery(input.query);
     } catch (error) {
-      const diagnostics = summaryDiagnostics(
-        error && typeof error === "object" ? (error as { diagnostics?: unknown }).diagnostics : undefined,
-      );
       if (error instanceof SearchCancelledError || request.signal.aborted) {
         return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
       }
       if (error instanceof SearchQueryValidationError) {
-        return jsonError(error.message, 400, "INVALID_QUERY", diagnostics);
+        return jsonError(error.message, 400, "INVALID_QUERY");
       }
       return jsonError("検索条件が不正です。", 400, "INVALID_QUERY");
     }
@@ -207,6 +204,9 @@ export function createSearchAction(dependencies: SearchApiDependencies) {
         { headers: { "Cache-Control": "no-store" } },
       );
     } catch (error) {
+      const diagnostics = summaryDiagnostics(
+        error && typeof error === "object" ? (error as { diagnostics?: unknown }).diagnostics : undefined,
+      );
       if (error instanceof SearchCancelledError || request.signal.aborted) {
         return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
       }
