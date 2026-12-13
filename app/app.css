@@ -95,6 +95,14 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .query-term-field { min-width: 0; }
 .query-term-field input { width: 100%; }
 .query-term-count { display: block; text-align: right; color: #687482; font-size: .78rem; }
+.query-match-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin: .35rem 0 0;
+  font-size: .9rem;
+}
+.query-match-mode input { width: auto; }
 .query-nested {
   border-left: 3px solid #9bb1c8;
   padding-left: .65rem;

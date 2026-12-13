@@ -18,6 +18,25 @@ export interface SearchGroupExpression {
 
 export type SearchExpression = SearchTermExpression | SearchGroupExpression;
 
+/** Set or clear phrase matching for one term without mutating the editor tree. */
+export function setTermMatch(
+  expression: SearchExpression,
+  targetId: string,
+  match: "phrase" | undefined,
+): SearchExpression {
+  if (expression.kind === "term") {
+    if (expression.id !== targetId) return expression;
+    const term = { ...expression };
+    if (match) term.match = match;
+    else delete term.match;
+    return term;
+  }
+  return {
+    ...expression,
+    children: expression.children.map((child) => setTermMatch(child, targetId, match)),
+  };
+}
+
 export interface QueryMetrics {
   nodes: number;
   depth: number;

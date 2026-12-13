@@ -7,6 +7,7 @@ import {
   createInitialExpression,
   expressionFromRootQuery,
   measureQuery,
+  setTermMatch,
   toQueryNode,
   type SearchExpression,
   type SearchGroupExpression,
@@ -292,6 +293,11 @@ export function SearchBuilder(props: SearchBuilderProps) {
     ) as SearchGroupExpression);
   }
 
+  function updateTermMatch(nodeId: string, match: "phrase" | undefined): void {
+    markDirty();
+    setExpression((current) => setTermMatch(current, nodeId, match) as SearchGroupExpression);
+  }
+
   function updateOperator(groupId: string, operator: "and" | "or"): void {
     markDirty();
     setExpression((current) => updateGroup(current, groupId, (group) => ({ ...group, operator })));
@@ -337,6 +343,18 @@ export function SearchBuilder(props: SearchBuilderProps) {
               }}
             />
             <span className="query-term-count">{Array.from(node.value).length}/{limits.maxTermCodePoints}</span>
+            <label className="query-match-mode">
+              <input
+                type="checkbox"
+                checked={node.match === "phrase"}
+                disabled={pending}
+                onChange={(event) => updateTermMatch(node.id, event.currentTarget.checked ? "phrase" : undefined)}
+              />
+              順序一致のフレーズ
+            </label>
+            {node.match === "phrase" ? (
+              <span className="meta">日本語 index で隣接 token を指定順に照合します。</span>
+            ) : null}
           </div>
           <button type="button" className="button-secondary" disabled={pending || !canRemove} onClick={() => removeNode(parentId, node.id)}>削除</button>
         </div>
