@@ -26,8 +26,10 @@ export function setTermMatch(
 ): SearchExpression {
   if (expression.kind === "term") {
     if (expression.id !== targetId) return expression;
-    const { match: _previousMatch, ...term } = expression;
-    return match ? { ...term, match } : term;
+    const term = { ...expression };
+    if (match) term.match = match;
+    else delete term.match;
+    return term;
   }
   return {
     ...expression,
