@@ -238,7 +238,14 @@ export function createSearchAction(dependencies: SearchApiDependencies) {
           runtime.search.getJapaneseStatus(),
         );
         const unavailableResponse = createJapaneseSearchUnavailableResponse(availability);
-        if (unavailableResponse) return unavailableResponse;
+        if (unavailableResponse) {
+          if (!diagnostics) return unavailableResponse;
+          const payload = await unavailableResponse.json() as Record<string, unknown>;
+          return Response.json(
+            { ...payload, diagnostics },
+            { status: unavailableResponse.status, headers: { "Cache-Control": "no-store" } },
+          );
+        }
         return jsonError("日本語検索 Worker の処理に失敗しました。状態を確認して再試行してください。", 503, "JAPANESE_SEARCH_TRANSIENT_FAILURE", diagnostics);
       }
       return jsonError("検索を実行できませんでした。検索条件と DB の状態を確認してください。", 500, "SEARCH_FAILED", diagnostics);
