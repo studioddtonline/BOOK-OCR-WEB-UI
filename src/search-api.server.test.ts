@@ -34,6 +34,22 @@ function setup(options: {
   let searchError = options.searchError;
   const calls = { getRuntime: 0, ready: 0, search: 0 };
   let lastSearchRequest: unknown;
+  let lastSearchExecution: unknown;
+  const diagnosticsSnapshot = (requestId: string) => ({
+    schemaVersion: 1 as const,
+    requestId,
+    level: "summary" as const,
+    outcome: "success" as const,
+    mode: "standard+japanese" as const,
+    stages: {
+      parse: { outcome: "success" as const, durationMs: 0.2 },
+      tokenize: { outcome: "success" as const, durationMs: 0.3 },
+      compile: { outcome: "success" as const, durationMs: 0.1 },
+      database: { outcome: "success" as const, durationMs: 0.4 },
+    },
+    counts: { astNodes: 1, terms: 1, phraseTerms: 0, tokens: 1, returned: 0 },
+    totalDurationMs: 1,
+  });
   const search = {
     getJapaneseStatus: () => ({
       state: status,
@@ -44,11 +60,14 @@ function setup(options: {
       calls.ready += 1;
       if (status === "starting" || status === "recovering") status = "ready";
     },
-    search: async (request: unknown) => {
+    search: async (request: unknown, _signal?: AbortSignal, execution?: { diagnostics?: { level: string; requestId: string } }) => {
       calls.search += 1;
       lastSearchRequest = request;
+      lastSearchExecution = execution;
       if (searchError) throw searchError;
-      return searchResult;
+      return execution?.diagnostics
+        ? { ...searchResult, diagnostics: diagnosticsSnapshot(execution.diagnostics.requestId) }
+        : searchResult;
     },
   } as unknown as Runtime["search"];
 
@@ -77,6 +96,8 @@ function setup(options: {
     statusLoader: createSearchStatusLoader(dependencies),
     calls,
     get lastSearchRequest() { return lastSearchRequest; },
+    get lastSearchExecution() { return lastSearchExecution; },
+    diagnosticsSnapshot,
     setSearchError(error: unknown) { searchError = error; },
   };
 }
@@ -191,6 +212,49 @@ test("search API reports runtime initialization failure without leaking details"
   assert.equal(body.code, "SEARCH_INITIALIZATION_FAILED");
   assert.equal(body.error, "検索データベースまたは検索エンジンを初期化できませんでした。");
   assert.equal(body.error.includes("runtime unavailable"), false);
+});
+
+
+test("search API opts into server-generated summary diagnostics only", async () => {
+  const app = setup();
+  const response = await app.action(searchRequest(JSON.stringify({ query: "東京", diagnostics: true })));
+  assert.equal(response.status, 200);
+  const body = await response.json() as { diagnostics: { level: string; requestId: string; detail?: unknown } };
+  assert.equal(body.diagnostics.level, "summary");
+  assert.match(body.diagnostics.requestId, /^[0-9a-f-]{36}$/i);
+  assert.equal(body.diagnostics.detail, undefined);
+  assert.deepEqual(app.lastSearchExecution, {
+    diagnostics: { level: "summary", requestId: body.diagnostics.requestId },
+  });
+});
+
+test("search API does not accept browser-selected diagnostics detail options", async () => {
+  const app = setup();
+  const response = await app.action(searchRequest(JSON.stringify({
+    query: "東京",
+    diagnostics: { level: "detail", requestId: "browser-controlled" },
+  })));
+  assert.equal(response.status, 200);
+  const body = await response.json() as { diagnostics?: unknown };
+  assert.equal(body.diagnostics, undefined);
+  assert.equal(app.lastSearchExecution, undefined);
+});
+
+test("search API includes only summary diagnostics attached to search errors", async () => {
+  const app = setup();
+  const failure = new Error("internal failure") as Error & { diagnostics?: unknown };
+  failure.diagnostics = {
+    ...app.diagnosticsSnapshot("server-error-id"),
+    detail: { sqlTemplate: "SELECT private_sql", bindParameters: [] },
+    outcome: "error",
+  };
+  app.setSearchError(failure);
+  const response = await app.action(searchRequest(JSON.stringify({ query: "東京", diagnostics: true })));
+  assert.equal(response.status, 500);
+  const body = await response.json() as { diagnostics?: { requestId: string; detail?: unknown; outcome: string } };
+  assert.equal(body.diagnostics?.requestId, "server-error-id");
+  assert.equal(body.diagnostics?.outcome, "error");
+  assert.equal(body.diagnostics?.detail, undefined);
 });
 
 test("search status loader does not initialize search for unauthenticated callers", async () => {
