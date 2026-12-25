@@ -2,84 +2,95 @@
 
 ## Status and scope
 
-This document records the investigation that led to replacing PR #14 with this PR. It distinguishes the regression observed while testing PR #14 from the original session-expiry/re-login symptom.
+This document records the investigation that led to replacing PR #14 with this PR. It distinguishes the /web.data regression observed while testing PR #14 from the original blank-screen symptom after a long-idle session expired.
 
-The evidence below establishes that the `/web` router basename introduced in PR #14 produces an incorrect Single Fetch URL for a root redirect in this deployment. It does **not** establish that this was the cause of the original blank screen on the unmodified `main` branch after a long-idle session expired. That original scenario still requires an end-to-end browser reproduction.
+The current evidence explains the URL regression caused by changing the router basename to /web. It does not establish that this was the cause of the original blank screen on the unmodified application. That session-expiry scenario still requires a controlled end-to-end browser reproduction.
 
 ## Deployment contract
 
-The application is published at `https://ddns.s13e.net/web/`.
+The application is published at https://ddns.s13e.net/web/.
 
-Caddy routes the application prefix to the Web UI process:
+Caddy routes /web and /web/* to the Web UI process. Consequently, /web/_.data is routed to the Web UI, while /web.data does not match either path and falls through to the other handler. The routing configuration is intentional; it should not be broadened to accommodate an incorrectly generated URL.
 
-```caddyfile
-@web path /web /web/*
-handle @web {
-    reverse_proxy 127.0.0.1:3100
-}
-handle {
-    reverse_proxy 127.0.0.1:3001
-}
-```
-
-Consequently, `/web/_.data` is routed to the Web UI, while `/web.data` does not match either `/web` or `/web/*` and falls through to the other handler. The routing configuration is intentional; it should not be broadened to accommodate an incorrectly generated URL.
-
-The canonical public base and React Router basename are both `/web/`. The trailing slash is significant to URL generation for the application root and its Single Fetch requests.
+The canonical public base and React Router basename are both /web/. The trailing slash is significant to URL generation for the application root and its Single Fetch requests.
 
 ## Observations from the PR #14 browser test
 
 The browser test on PR #14 showed this sequence:
 
-1. `POST /web/login.data` returned HTTP 202.
-2. The response body was a React Router Single Fetch redirect payload containing `redirect: "/"` and `status: 302`.
-3. The response did not contain an HTTP `Location` header. That is expected for this Single Fetch response format; it is not evidence that the redirect was omitted.
-4. The client then requested `GET /web.data`, which returned 404 from the Caddy fallback. The Web UI Node process did not log this request.
+1. POST /web/login.data returned HTTP 202.
+2. The response body was a React Router Single Fetch redirect payload containing redirect: "/" and status: 302.
+3. The response did not contain an HTTP Location header. That is expected for this Single Fetch response format; it is not evidence that the redirect was omitted.
+4. The client then requested GET /web.data, which returned 404 from the Caddy fallback. The Web UI Node process did not log this request.
 
 This is consistent with the basename change made by PR #14:
 
-- With basename `/web`, resolving the application root `/` produces `/web`.
-- React Router Single Fetch appends `.data` when the target pathname does not end in a slash, producing `/web.data`.
-- That path is outside the Caddy `/web` and `/web/*` matcher.
+- With basename /web, resolving the application root / produces /web.
+- React Router Single Fetch appends .data when the target pathname does not end in a slash, producing /web.data.
+- That path is outside the Caddy /web and /web/* matcher.
 
-With the canonical basename `/web/`:
+With the canonical basename /web/:
 
-- Resolving `/` produces `/web/`.
-- Single Fetch uses the `/_.data` suffix for a pathname ending in a slash, producing `/web/_.data`.
-- That request remains under `/web/*` and is routed to the Web UI.
+- Resolving / produces /web/.
+- Single Fetch uses the /_.data suffix for a pathname ending in a slash, producing /web/_.data.
+- That request remains under /web/* and is routed to the Web UI.
 
-Relevant React Router 8.5.3 implementation:
-- [prependBasename and stripBasename](https://github.com/remix-run/react-router/blob/react-router%408.5.3/packages/react-router/lib/router/utils.ts)
-- [Single Fetch URL construction](https://github.com/remix-run/react-router/blob/react-router%408.5.3/packages/react-router/lib/dom/ssr/single-fetch.tsx)
-- [Server-side Single Fetch URL normalization](https://github.com/remix-run/react-router/blob/react-router%408.5.3/packages/react-router/lib/server-runtime/urls.ts)
+Relevant React Router 8.5.3 implementation (the version pinned by the PR #14 lockfile): [prependBasename and stripBasename](https://github.com/remix-run/react-router/blob/react-router%408.5.3/packages/react-router/lib/router/utils.ts), [Single Fetch URL construction](https://github.com/remix-run/react-router/blob/react-router%408.5.3/packages/react-router/lib/dom/ssr/single-fetch.tsx), and [server-side Single Fetch URL normalization](https://github.com/remix-run/react-router/blob/react-router%408.5.3/packages/react-router/lib/server-runtime/urls.ts).
 
-## Lazy Route Discovery and the rejected premise
+## Lazy Route Discovery: actual matching behavior
 
-The PR #14 description claimed that a trailing-slash basename `/web/` cannot match the ancestor path `/web` included in the Lazy Route Discovery manifest request, and therefore the index route is omitted.
+The earlier investigation document incorrectly stated that stripBasename() accepts pathname /web with basename /web/. The React Router source shows the opposite.
 
-That premise was incorrect for the React Router version used by this repository (8.5.3 in the PR #14 lockfile). The `stripBasename()` implementation normalizes the trailing slash for prefix matching and accepts the ancestor path `/web`. The manifest's inclusion of `/web` as an ancestor of `/web/login` is expected; it is not by itself evidence of a route-discovery failure.
+In stripBasename(), the prefix check runs before the trailing-slash adjustment:
 
-The regression test in `src/routing.test.ts` exercises the actual `matchRoutes()` matcher with the configured `APP_BASE_PATH` and verifies that both `/web` (the discovery ancestor) and `/web/` (the canonical root) match the index route.
+```ts
+if (!pathname.toLowerCase().startsWith(basename.toLowerCase())) {
+  return null;
+}
+```
+
+Therefore /web does not match basename /web/. The later startIndex adjustment cannot change that result. The PR #15 test that expected matchRoutes(routes, "/web", "/web/") to match was wrong and has been removed.
+
+The server-side manifest path has the same relevant behavior in React Router 8.5.3 and 8.5.5:
+
+1. getPathsWithAncestors() turns a link such as /web/login into the paths /web and /web/login.
+2. handleManifestRequest() passes each path to matchServerRoutes().
+3. matchServerRoutes() delegates to the server staticHandler.match(), which is configured with the build basename /web/.
+4. The /web ancestor does not match that basename, while /web/login does.
+
+This does not, by itself, show that the index route is omitted. The initial document's partial manifest is built from the router's already basename-stripped location and its parent paths. For a document loaded at the app root or at a nested route, that initial manifest includes the root/index match as appropriate. The extra /web ancestor patch is therefore not the mechanism that supplies the root index route. The previous test incorrectly used a standalone matchRoutes() call as proof of server manifest behavior and asserted a result the library does not produce.
+
+## React Router 8.5.5 assessment
+
+React Router 8.5.5 was released on 2026-12-16. It is worth evaluating as a routine patch update, but its release changes do not fix the specific /web versus /web/ matching behavior described above.
+
+The relevant 8.5.5 change, PR [#15937](https://github.com/remix-run/react-router/pull/15937), adds a matching-cost and batch-size threshold to manifest handling. When a sufficiently large batch exceeds the route-matching budget, the server sends the full route manifest and the client switches to initial discovery. For ordinary-sized batches, the server continues to match the requested paths individually. This application has a small route tree, so that fallback is not expected to apply to its normal discovery requests.
+
+The 8.5.5 change concerning invalid sessions applies to React Router's in-memory session storage. This application does not use that storage: its authentication sessions are managed by the application's own SQLite-backed SessionStore in src/auth/session-store.ts. That release note is therefore not evidence that upgrading will fix this application's expired-session flow.
+
+The dependency lockfile currently pins the React Router packages to 8.5.3. A coordinated update of react-router, @react-router/dev, @react-router/node, @react-router/express, and @react-router/serve to 8.5.5 can be evaluated separately, with the lockfile regenerated by the project's normal npm workflow. It should be treated as a framework maintenance update, not as the root-cause fix for the observed URL behavior.
 
 ## Decision
 
-- Keep `APP_BASE_PATH = "/web/"` as the single canonical basename used by React Router.
+- Keep APP_BASE_PATH = "/web/" as the single canonical basename used by React Router.
 - Do not introduce a second basename with the trailing slash removed.
 - Do not disable Lazy Route Discovery to hide the issue.
-- Do not change Caddy routing to proxy `/web.data`.
+- Do not change Caddy routing to proxy /web.data.
 - Do not replace React Router SPA navigation with ordinary HTML form submission.
-- Treat the `/web.data` request as a regression introduced by PR #14's basename change, not as proof that the original session-expiry issue has been solved.
+- Treat the /web.data request as a regression introduced by PR #14's basename change, not as proof that the original session-expiry issue has been solved.
+- Do not claim that React Router 8.5.5 fixes the /web ancestor matching behavior or the application's SQLite session lifecycle.
 
 ## Browser verification required
 
-After this PR is checked out and built locally, verify the login redirect in the browser Network panel:
+After the canonical basename is retained, verify the login redirect in the browser Network panel:
 
-1. The manifest request for the login route may include the ancestor path `/web`; this is expected.
-2. The login action may POST to `/web/login.data` and return the 202 Single Fetch redirect payload.
-3. The follow-up root data request must be `/web/_.data`, **not** `/web.data`.
+1. The manifest request for the login route may include the ancestor path /web. That ancestor does not match the /web/ basename; its presence is not evidence that the root index route was omitted from the initial document manifest.
+2. The login action may POST to /web/login.data and return the 202 Single Fetch redirect payload.
+3. The follow-up root data request must be /web/_.data, not /web.data.
 4. The follow-up request must reach the Web UI process and the application root must render.
 
-Separately reproduce the original long-idle/session-expiry scenario (or a controlled short-TTL equivalent) before claiming that the original symptom is fixed. The test in this PR covers basename matching; it is not a substitute for that end-to-end session lifecycle test.
+Separately reproduce the original expired-session scenario with a controlled short TTL. Confirm the complete sequence from an authenticated page, through the expired-session redirect, login submission, redirect response, follow-up data request, and final rendered page. The basename tests in this PR do not substitute for that end-to-end session lifecycle test.
 
 ## Supersedes PR #14
 
-This PR is a clean replacement for [PR #14](https://github.com/studioddtonline/BOOK-OCR-WEB-UI/pull/14). PR #14 changed the router basename based on the incorrect Lazy Route Discovery premise above. Its browser test then exposed the `/web.data` routing regression. This replacement starts from `main`, retains the canonical `/web/` basename, and adds a regression test plus this investigation record.
+This PR is a clean replacement for [PR #14](https://github.com/studioddtonline/BOOK-OCR-WEB-UI/pull/14). PR #14 changed the router basename and caused the observed /web.data routing regression. This replacement retains the canonical /web/ basename and records the verified behavior and remaining session-expiry investigation.
