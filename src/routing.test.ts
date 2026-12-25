@@ -39,6 +39,14 @@ test("lazy route discovery ancestor without trailing slash matches the index rou
   assert.deepEqual(matchedRouteIds("/web"), ["root", "home"]);
 });
 
+test("trailing-slash basename rejects the ancestor path used by lazy discovery", () => {
+  assert.equal(matchRoutes(routes, "/web", APP_BASE_PATH), null);
+  assert.deepEqual(
+    matchRoutes(routes, "/web", APP_ROUTER_BASENAME)?.map((match) => match.route.id),
+    ["root", "home"],
+  );
+});
+
 test("application root with trailing slash matches the index route", () => {
   assert.deepEqual(matchedRouteIds("/web/"), ["root", "home"]);
 });
