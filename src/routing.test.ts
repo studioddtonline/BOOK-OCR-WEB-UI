@@ -1,6 +1,43 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canonicalRootRedirectLocation } from "./routing.js";
+import { matchRoutes } from "react-router";
+import type { RouteObject } from "react-router";
+import {
+  APP_ROUTER_BASENAME,
+  canonicalRootRedirectLocation,
+} from "./routing.js";
+
+const routes = [
+  {
+    id: "root",
+    children: [
+      { id: "home", index: true },
+      { id: "login", path: "login" },
+    ],
+  },
+] satisfies RouteObject[];
+
+test("router basename omits the canonical URL's trailing slash", () => {
+  assert.equal(APP_ROUTER_BASENAME, "/web");
+});
+
+test("router basename matches the app root ancestor used by lazy route discovery", () => {
+  const matches = matchRoutes(routes, "/web", APP_ROUTER_BASENAME);
+
+  assert.deepEqual(
+    matches?.map((match) => match.route.id),
+    ["root", "home"],
+  );
+});
+
+test("router basename still matches nested application routes", () => {
+  const matches = matchRoutes(routes, "/web/login", APP_ROUTER_BASENAME);
+
+  assert.deepEqual(
+    matches?.map((match) => match.route.id),
+    ["root", "login"],
+  );
+});
 
 test("canonical app root redirect adds trailing slash and preserves search params", () => {
   assert.equal(
