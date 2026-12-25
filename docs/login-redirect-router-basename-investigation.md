@@ -418,3 +418,118 @@ The next implementation increment should be deliberately small:
 3. Add the Caddy contract test and E2E-04/05 once the initial browser harness is stable.
 4. Add CI artifact retention and browser execution.
 5. Only then consider whether component-level Browser Mode tests provide enough additional value to justify Vitest.
+
+
+## Follow-up source audit: making the browser harness executable
+
+This section records a source-level audit performed after the initial test strategy was written. It narrows the fixture requirements and corrects details that were previously only proposed at a high level.
+
+### Current application configuration is not yet changed
+
+The current `react-router.config.ts` still contains only:
+
+```ts
+export default {
+  ssr: true,
+  basename: APP_BASE_PATH,
+} satisfies Config;
+```
+
+It does **not** yet set `routeDiscovery: { mode: "initial" }`. The recommendation above remains a proposed application change, not an implemented fix. The current `package.json` also has no Playwright dependency or `test:e2e` script. The CI workflow still has only its existing Node 24/26 matrix job.
+
+This distinction matters when reading future test results: a test run against the current branch will exercise lazy discovery unless the configuration change is made in a separate implementation step.
+
+### What the authenticated page actually initializes
+
+The authenticated index route is `app/routes/home.tsx`. Its loader calls `getRuntime()` before checking the session. `getRuntime()` calls `getAuthRuntime()`, opens the OCR database through `openOcrDatabase()`, and constructs `OcrSearch`.
+
+The OCR database validation in `src/db.ts` is stricter than merely checking that a SQLite file can be opened. It requires:
+
+- `source_images` with `id`, `file_path`, `file_name`, `ocr_text`, and `reviewed`;
+- `books` with `id`, `title`, `title_yomi`, `author`, `author_yomi`, `publisher`, `pub_year`, `volume`, and `memo`;
+- `pages` with `id`, `source_image_id`, `book_id`, `page_no`, and `note`;
+- an external-content FTS5 `images_fts` table using the trigram tokenizer and `source_images(id)`;
+- the three expected insert, delete, and OCR-text-update triggers, with the expected FTS maintenance statements.
+
+Therefore, the E2E fixture must create this minimal compatible schema and trigger set. An empty file, or tables without the FTS definition and triggers, will fail before the search page can render. The fixture should contain no real library records; zero-row tables are sufficient for the login/rendering regression.
+
+The Japanese index and native extension are optional for this specific test harness. Set `japaneseSearch.enabled` to `false` and omit the Japanese index/extension paths. This avoids depending on the production Japanese index or native extension while preserving the real production route, authentication, OCR DB validation, and standard `OcrSearch` initialization. The resulting UI should show its Japanese-search-unavailable notice. This harness must not claim to test Japanese search or the search API's successful Japanese behavior.
+
+### Exact page assertions from the current components
+
+The authenticated page's visible UI is rendered by `app/components/search-builder.tsx`:
+
+- the page heading is exactly `OCR 検索`;
+- the root fieldset legend is exactly `検索条件`;
+- the search input has `aria-label="検索語"`;
+- the search button's accessible name is `検索`;
+- the logout button's accessible name is `ログアウト`.
+
+The root route component in `app/root.tsx` renders only `<Outlet />`. This confirms why a root-only match with no index child can produce a visually empty application area: the root itself provides no fallback page content. The E2E helper should use these real accessible names rather than inventing a generic container selector or relying on a non-empty body.
+
+The login page's actual accessible controls are a password input labelled `ログイントークン` and a submit button labelled `ログイン`. E2E-01 and E2E-02 should use these labels.
+
+### Test server configuration and origin requirements
+
+The production server entrypoint is `scripts/start.mjs`. It:
+
+- reads the config path from `WEB_UI_CONFIG_PATH` (or the default config path);
+- loads the built server module from `build/server/index.js`;
+- serves the built client assets;
+- binds to `config.server.host` and `config.server.port`.
+
+The application runtime independently reads the same `WEB_UI_CONFIG_PATH` through `loadConfig()`. The test must therefore start the process with one absolute temporary config path and use the repository root as its working directory so both the config and `build/server/index.js` resolve as expected.
+
+The login action calls `assertSameOrigin()`. It compares the request's `Origin` header with the origin in `server.publicBaseUrl`. A local HTTP browser test cannot simply use an arbitrary base URL while leaving the production HTTPS public URL in the test config: the login action would correctly reject that cross-origin mismatch.
+
+For the direct-to-app local E2E harness, use a loopback HTTP origin and configure both values consistently, for example:
+
+- browser origin: `http://127.0.0.1:<test-port>`;
+- `server.publicBaseUrl`: `http://127.0.0.1:<test-port>/web/`;
+- `server.cookieSecure`: `false`;
+- `server.host`: `127.0.0.1`;
+- `server.port`: the same allocated test port.
+
+The config validator permits HTTP when `cookieSecure` is false. This is a test-only setting; it does not change the production HTTPS/Secure-cookie requirement. The test should still assert that the cookie has `Path=/web/`, `HttpOnly`, and `SameSite=Lax`, and should assert `Secure` only in the HTTPS proxy/staging test where that property is expected.
+
+The port must be allocated before writing the config because the configured public origin is used by the login Origin check. Avoid running multiple copies of the same server on one fixed port. A harness can reserve a free loopback port, release the reservation, write the config, then start the app; alternatively, assign isolated ports per worker and disable parallel workers for the first implementation. The former has a small bind-race window, so startup must fail clearly if the port is claimed before the app binds.
+
+### Deterministic fixture construction
+
+The source supports the following fixture sequence:
+
+1. Create a unique temporary directory with restrictive permissions.
+2. Create the auth DB by instantiating `LoginTokenStore` and `SessionStore` against the same temporary auth DB path. These stores create their own tables and indexes.
+3. Create one dedicated test login token through `LoginTokenStore.create()`; retain the returned plaintext token only in the test process.
+4. Create the zero-row OCR DB with the exact tables, FTS5 definition, and triggers required by `openOcrDatabase()`.
+5. Write a temporary config with separate absolute OCR and auth DB paths, the loopback origin/port settings above, ordinary search limits, and Japanese search disabled.
+6. Spawn `node scripts/start.mjs` with `NODE_ENV=production` and `WEB_UI_CONFIG_PATH` set to the temporary config path. Keep the process working directory at the repository root.
+7. Wait for an actual HTTP readiness condition at the app's login route; do not use an arbitrary fixed sleep.
+8. Run Playwright against that origin, then stop the server and remove the temporary directory even if a test fails.
+
+This should be implemented as one explicit harness lifecycle (fixture creation, server start/readiness, Playwright run, server shutdown, cleanup). Do not depend on an assumed ordering between Playwright's `globalSetup` and `webServer` lifecycle hooks. A small orchestrator that creates the fixture and starts the app before invoking the Playwright CLI is one viable design; a different design is acceptable if its startup ordering and cleanup are explicit and tested.
+
+The app's runtime opens the SQLite auth DB and keeps connections alive. For E2E-03, update the session row using a second SQLite connection only after login has completed and no fixture transaction is open. The session store hashes the cookie value with SHA-256 and stores only the hexadecimal digest in `sessions.session_hash`. The test can therefore compute that digest in Node, update the matching row's `expires_at` to a past Unix timestamp, and close the writer connection. Keep the browser cookie unchanged. This is a controlled server-side expiry, not a browser-side cookie deletion.
+
+### CI baseline correction and proposed split
+
+The current `.github/workflows/ci.yml` uses `npm install`, not `npm ci`. The prior CI proposal's `npm ci` step describes the desired reproducible install for the new test job, not the current baseline. When implementing the CI change, prefer `npm ci` for the lockfile-based install and consider migrating the existing job to `npm ci` at the same time so both jobs follow the same dependency-resolution contract.
+
+The existing job already runs typecheck, production build, and Node tests on Node 24 and 26. Keep that compatibility matrix. The first Playwright job can run on Node 24 only, after the build, to avoid duplicating the relatively expensive browser installation and E2E execution on both Node versions. This is sufficient initially because the existing matrix continues to exercise build/type/test compatibility on both supported Node majors. Expand the browser matrix only if a Node-version-specific browser runtime issue is observed or becomes a release requirement.
+
+### Additional route-discovery evidence and scope
+
+The current React Router documentation continues to define `routeDiscovery.mode: "initial"` as the supported way to include all route metadata in the initial manifest, while the default SSR behavior is lazy discovery. The route manifest contains route metadata, not the route module implementations; route modules and their assets are loaded separately as required. This supports the earlier distinction between increasing initial manifest metadata and eagerly downloading every route component.
+
+There is also a public React Router discussion describing a closely similar symptom: a login redirect leaves the root `Outlet` empty without a visible JavaScript error, and setting `routeDiscovery: { mode: "initial" }` resolves it. This is useful corroborating context, but it is a report from another application and framework version; it is not proof of this application's exact root cause. The root-cause argument for this project remains the pinned-version source analysis and must be confirmed by the production browser test.
+
+References:
+- [React Router route discovery configuration](https://reactrouter.com/api/framework-conventions/react-router.config.ts)
+- [React Router Lazy Route Discovery explanation](https://reactrouter.com/explanation/lazy-route-discovery)
+- [Related report: login redirect leaves nested Outlet empty](https://github.com/remix-run/react-router/discussions/13790)
+
+### Updated implementation order
+
+The source audit changes the implementation order slightly. Before writing the browser assertions, first build and validate the minimal OCR DB fixture against the application's real `openOcrDatabase()` checks. Then implement the direct production-server E2E harness and E2E-01 through E2E-03. Only after those pass should the Caddy contract fixture and staging smoke test be added.
+
+No application configuration, application source, package manifest, lockfile, CI workflow, or test code has been changed by this follow-up audit. The findings in this section are documentation and implementation planning only.
