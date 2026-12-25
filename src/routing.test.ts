@@ -3,40 +3,75 @@ import { test } from "node:test";
 import { matchRoutes } from "react-router";
 import type { RouteObject } from "react-router";
 import {
+  APP_BASE_PATH,
   APP_ROUTER_BASENAME,
   canonicalRootRedirectLocation,
 } from "./routing.js";
 
+// Keep this route-shape fixture aligned with app/routes.ts. It exercises the
+// same React Router matcher used by the application, with every public route.
 const routes = [
   {
     id: "root",
     children: [
-      { id: "home", index: true },
       { id: "login", path: "login" },
+      { id: "logout", path: "logout" },
+      { id: "api-search", path: "api/search" },
+      { id: "api-search-status", path: "api/search/status" },
+      { id: "home", index: true },
+      { id: "record", path: "records/:id" },
+      { id: "book", path: "books/:id" },
     ],
   },
 ] satisfies RouteObject[];
 
-test("router basename omits the canonical URL's trailing slash", () => {
+function matchedRouteIds(pathname: string): string[] | null {
+  const matches = matchRoutes(routes, pathname, APP_ROUTER_BASENAME);
+  return matches?.map((match) => match.route.id) ?? null;
+}
+
+test("public URL base path and router basename have distinct canonical forms", () => {
+  assert.equal(APP_BASE_PATH, "/web/");
   assert.equal(APP_ROUTER_BASENAME, "/web");
 });
 
-test("router basename matches the app root ancestor used by lazy route discovery", () => {
-  const matches = matchRoutes(routes, "/web", APP_ROUTER_BASENAME);
-
-  assert.deepEqual(
-    matches?.map((match) => match.route.id),
-    ["root", "home"],
-  );
+test("lazy route discovery ancestor without trailing slash matches the index route", () => {
+  assert.deepEqual(matchedRouteIds("/web"), ["root", "home"]);
 });
 
-test("router basename still matches nested application routes", () => {
-  const matches = matchRoutes(routes, "/web/login", APP_ROUTER_BASENAME);
+test("application root with trailing slash matches the index route", () => {
+  assert.deepEqual(matchedRouteIds("/web/"), ["root", "home"]);
+});
 
-  assert.deepEqual(
-    matches?.map((match) => match.route.id),
-    ["root", "login"],
-  );
+test("every public route matches with and without a trailing slash", () => {
+  const cases: Array<[string, string[]]> = [
+    ["/web/login", ["root", "login"]],
+    ["/web/logout", ["root", "logout"]],
+    ["/web/api/search", ["root", "api-search"]],
+    ["/web/api/search/status", ["root", "api-search-status"]],
+    ["/web/records/123", ["root", "record"]],
+    ["/web/books/456", ["root", "book"]],
+  ];
+
+  for (const [pathname, expected] of cases) {
+    assert.deepEqual(matchedRouteIds(pathname), expected, pathname);
+    assert.deepEqual(matchedRouteIds(pathname + "/"), expected, pathname + "/");
+  }
+});
+
+test("paths outside the application base path and lookalike prefixes do not match", () => {
+  for (const pathname of [
+    "/",
+    "/login",
+    "/webx",
+    "/webx/login",
+    "/web/unknown",
+    "/web/records",
+    "/web/books",
+    "/web/web/_.data",
+  ]) {
+    assert.equal(matchedRouteIds(pathname), null, pathname);
+  }
 });
 
 test("canonical app root redirect adds trailing slash and preserves search params", () => {
@@ -55,6 +90,8 @@ test("non-root app paths are never treated as canonical root redirects", () => {
     "/web/_.data",
     "/web/login",
     "/web/logout",
+    "/web/api/search",
+    "/web/api/search/status",
     "/web/records/123",
     "/web/books/456",
     "/web/web/_.data",
