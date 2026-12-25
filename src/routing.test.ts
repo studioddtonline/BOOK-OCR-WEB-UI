@@ -4,6 +4,7 @@ import { matchRoutes } from "react-router";
 import type { RouteObject } from "react-router";
 import {
   APP_BASE_PATH,
+  APP_ROUTE_PATHS,
   APP_ROUTER_BASENAME,
   canonicalRootRedirectLocation,
 } from "./routing.js";
@@ -14,13 +15,13 @@ const routes = [
   {
     id: "root",
     children: [
-      { id: "login", path: "login" },
-      { id: "logout", path: "logout" },
-      { id: "api-search", path: "api/search" },
-      { id: "api-search-status", path: "api/search/status" },
+      { id: "login", path: APP_ROUTE_PATHS.login },
+      { id: "logout", path: APP_ROUTE_PATHS.logout },
+      { id: "api-search", path: APP_ROUTE_PATHS.searchApi },
+      { id: "api-search-status", path: APP_ROUTE_PATHS.searchStatusApi },
       { id: "home", index: true },
-      { id: "record", path: "records/:id" },
-      { id: "book", path: "books/:id" },
+      { id: "record", path: APP_ROUTE_PATHS.record },
+      { id: "book", path: APP_ROUTE_PATHS.book },
     ],
   },
 ] satisfies RouteObject[];
@@ -77,6 +78,9 @@ test("paths outside the application base path and lookalike prefixes do not matc
     "/web/records",
     "/web/books",
     "/web/web/_.data",
+    "/web//",
+    "/web//login",
+    "/web//records/123",
   ]) {
     assert.equal(matchedRouteIds(pathname), null, pathname);
   }
