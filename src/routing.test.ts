@@ -84,12 +84,15 @@ test("paths outside the application base path and lookalike prefixes do not matc
     "/web/records",
     "/web/books",
     "/web/web/_.data",
-    "/web//",
-    "/web//login",
-    "/web//records/123",
   ]) {
     assert.equal(matchedRouteIds(pathname), null, pathname);
   }
+});
+
+test("React Router route matching normalizes repeated slashes", () => {
+  assert.deepEqual(matchedRouteIds("/web//"), ["root", "home"]);
+  assert.deepEqual(matchedRouteIds("/web//login"), ["root", "login"]);
+  assert.deepEqual(matchedRouteIds("/web//records/123"), ["root", "record"]);
 });
 
 test("canonical app root redirect adds trailing slash and preserves search params", () => {
