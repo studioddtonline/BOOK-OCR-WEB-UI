@@ -194,3 +194,227 @@ The dependency lockfile currently pins the React Router packages to 8.5.3. A coo
 - The earlier claim that the initial partial manifest necessarily includes the index route has been withdrawn. The source-level analysis above supersedes that claim.
 
 PR #15 replaces [PR #14](https://github.com/studioddtonline/BOOK-OCR-WEB-UI/pull/14). Do not change Caddy routing, do not replace SPA navigation with ordinary HTML form submission, and do not change the canonical basename to accommodate lazy discovery.
+
+
+## Test strategy redesign: browser-level regression coverage
+
+### Why the existing test suite did not catch this
+
+The current package test command is:
+
+```json
+"test": "tsx --test \"src/**/*.test.ts\""
+```
+
+These tests run under Node's test runner. They cover pure routing helpers and server-side modules, but they do not start the built React Router application in a browser, execute the login form's client-side Single Fetch transition, or assert that the expected page is actually rendered after navigation.
+
+The current CI workflow runs typecheck, build, and this Node test command on Node 24 and 26. It has no browser test job.
+
+The routing unit test verifies that `APP_BASE_PATH` is `/web/` and that the canonical redirect helper returns the expected string. That is useful, but it cannot verify that React Router's client runtime has the index route, that a redirect completes, or that the browser renders the destination route. The gap is therefore in test level and observability, not simply in the number of assertions in the existing unit test.
+
+### Browser test runner decision
+
+**Recommendation: add Playwright Test as a separate end-to-end test layer. Do not replace `node:test`, and do not introduce Vitest solely to test this regression.**
+
+The candidates were evaluated against the actual requirement: run the production-built application, in a real browser, through the login/session lifecycle, observe browser errors and network requests, and assert rendered UI.
+
+| Candidate | Strengths | Limitation for this regression | Decision |
+|---|---|---|---|
+| Vitest Browser Mode | Runs tests in a real browser; useful for browser-native component tests; can use Playwright or WebdriverIO as its browser provider. | Its primary model is browser-side unit/component testing through Vite. It does not by itself provide the clearest end-to-end harness for starting this project's built Node server, controlling a real HTTP session database, testing reverse-proxy routing, and tracing the complete user workflow. Vitest's own guidance says Browser Mode does not replace standalone E2E runners. | Do not adopt for this requirement. Reconsider only if browser component tests become a separate need. |
+| Playwright Test | Purpose-built E2E runner; controls real browser contexts; supports Chromium, Firefox, and WebKit; web-first assertions wait for rendered conditions; can inspect requests/responses, console errors, uncaught page errors, screenshots, and traces. | Adds browser binaries and a separate test runner; tests need an isolated server/database fixture. | **Choose for system/E2E tests.** |
+| Cypress E2E / Component Testing | Real-browser execution, mature interaction and component-testing workflows, useful interactive debugging. | Introduces a second testing ecosystem and its own app/test runner model. No existing Cypress code or need for its component-test workflow is present. | Not selected. |
+| WebdriverIO | Real browsers and WebDriver-based execution; useful when remote WebDriver grids or browser vendors are a priority. | More setup than needed for a single local/CI Chromium E2E target; no existing WebDriver infrastructure. | Not selected. |
+
+References:
+
+- [Vitest Browser Mode](https://vitest.dev/guide/browser/): documents browser providers and explicitly recommends a standalone E2E runner in addition to Browser Mode.
+- [Vitest: Browser Mode motivation and limitations](https://vitest.dev/guide/browser/why): explains the distinction between simulated DOM environments and native browsers, and notes that Browser Mode is not a drop-in replacement for standalone E2E testing.
+- [Playwright: writing tests](https://playwright.dev/docs/writing-tests): documents real-browser test execution, automatic actionability checks, and retrying web-first assertions.
+- [Playwright: network](https://playwright.dev/docs/network): documents observing and controlling browser HTTP traffic.
+- [Playwright: Trace Viewer](https://playwright.dev/docs/trace-viewer-intro): documents inspection of actions, DOM snapshots, network, console, and screenshots from a failed test.
+
+Vitest is not inherently unsuitable. It is simply not the best single tool for this specific system-level failure. Introducing Vitest Browser Mode and Playwright together now would add dependencies and maintenance without covering a gap that Playwright Test cannot cover.
+
+### Target test layers
+
+Keep the existing Node tests and add a distinct browser/system test suite.
+
+| Layer | Runner | What it verifies | Runtime |
+|---|---|---|---|
+| Unit / server-module tests | Existing `node:test` via `tsx --test` | URL helper logic, config validation, auth/session stores, search request validation, record persistence, and other deterministic server logic | Node, no browser |
+| Production browser E2E | Playwright Test | SSR document, hydration, route matching, login/logout, redirect handling, session expiry, rendered UI, JavaScript errors, and browser network behavior | Built app + isolated test DB + Chromium |
+| Reverse-proxy contract test | Playwright Test through Caddy | Exact `/web` and `/web/*` routing behavior, and proof that invalid paths such as `/web.data` fall through rather than reaching the Web UI | Built app + test Caddyfile + test fallback upstream |
+| Deployment smoke test | Playwright against a staging deployment | Actual Caddy configuration, HTTPS/Secure cookie behavior, production headers, and the deployed artifact | Staging only; never production user data |
+
+The first browser test implementation should target Chromium. Once the suite is stable, Firefox and WebKit can be added as a scheduled or release-validation matrix. This is a browser engine coverage decision, not a reason to make every local test run substantially slower.
+
+### Browser E2E environment
+
+The browser suite must exercise the **production build**, not only the Vite development server. The failure involved the built React Router manifest, the production SSR handoff, Single Fetch, and the deployment path prefix.
+
+The test harness should:
+
+1. Run after `npm run build`.
+2. Create a fresh temporary directory for each test run.
+3. Create an isolated SQLite auth database and a minimal OCR database satisfying the application's schema/FTS contract. Do not point tests at the user's actual library database or `web.sqlite`.
+4. Create a dedicated test login token in the temporary auth database using the application's token-store implementation.
+5. Write a temporary test config and start the built server with `WEB_UI_CONFIG_PATH` pointing to that config.
+6. Use a test-only HTTP origin with the application mounted at `/web/`. The test config may disable Japanese search so the UI and auth routes can be exercised without the production Japanese index or native extension. The test should not claim to validate Japanese search.
+7. Stop the server and remove the temporary directory after the run, including on failure.
+8. Keep the browser test command separate from `npm test`, for example `npm run test:e2e`, so the existing fast Node test loop remains fast.
+
+The test server should use `NODE_ENV=production` and the built server entry. Do not use `react-router dev` as a substitute: that would not test the same generated assets and production handoff.
+
+For the reverse-proxy contract test, start Caddy with a test-only Caddyfile that reproduces the production matcher semantics:
+
+```caddyfile
+@web path /web /web/*
+handle @web {
+    reverse_proxy 127.0.0.1:3100
+}
+handle {
+    reverse_proxy 127.0.0.1:3001
+}
+```
+
+The fallback upstream on port 3001 should be a test sentinel that returns a distinctive response and records the received path. This lets the test prove that valid application requests reach the Web UI and that `/web.data` would fall through. The test Caddyfile is a contract fixture; it must not silently become a replacement for or modify the user's production Caddy configuration.
+
+If running Caddy in every CI job proves disproportionately expensive, the first increment can run the browser suite directly against the built server and add the Caddy contract test as a separate CI job. The deployment smoke test remains necessary to cover the actual external proxy configuration.
+
+### Critical regression tests
+
+The following tests are required before the routing fix is considered adequately covered.
+
+#### E2E-01: unauthenticated access and login page
+
+1. Open `/web/` in a fresh browser context without a session cookie.
+2. Expect navigation to `/web/login`.
+3. Assert the login heading, password input, and submit button are visible.
+4. Assert the page has no uncaught JavaScript error.
+
+This establishes the unauthenticated entry path and confirms the browser can render the login route.
+
+#### E2E-02: successful login renders the index route
+
+1. Open `/web/login`.
+2. Enter the test login token and submit using the actual UI.
+3. Observe the `POST /web/login.data` response. For the current Single Fetch implementation, expect the successful action response format (HTTP 202 with a redirect result in the response body); do not require an HTTP `Location` header.
+4. Wait for the browser URL to become the canonical `/web/`.
+5. Assert the destination UI is actually visible:
+   - heading `OCR 検索`;
+   - main search page container;
+   - fieldset/legend `検索条件`;
+   - search input labelled `検索語`;
+   - search button labelled `検索`;
+   - logout control.
+6. Assert the document is not an empty shell and the expected page sentinel is visible.
+7. Assert there are no uncaught page errors and no unexpected console errors.
+8. Assert there is no request to `/web.data`.
+9. Assert there is no lazy manifest-discovery request to `/web/__manifest` (or the configured manifest path with a `paths` query) when `routeDiscovery.mode` is `"initial"`.
+
+The visible destination assertions are the key regression guard. A successful POST, a 202 response, a changed URL, a non-empty `<body>`, or the absence of a JavaScript exception is not sufficient by itself.
+
+Do **not** assert that no network request occurs after the POST. A successful redirect/navigation may legitimately require a Single Fetch data request, such as `/web/_.data`. The test should distinguish ordinary route data loading from lazy route-manifest discovery and should reject only incorrect paths or unexpected failures.
+
+#### E2E-03: expired server-side session followed by re-login
+
+This is the highest-priority reproduction of the original incident.
+
+1. Log in successfully and confirm E2E-02's rendered search page.
+2. Read the HttpOnly session cookie through Playwright's browser-context cookie API. The test must not attempt to read it through page JavaScript.
+3. In the isolated auth SQLite database, update the matching session row's `expires_at` to a timestamp in the past. Use the same SHA-256 digest convention as the session store. Do not wait for the configured minimum 300-second TTL.
+4. Keep the browser cookie intact. This models the important condition: the browser still sends a cookie that the server considers expired.
+5. Reload the protected application URL.
+6. Expect the server to reject the stale session and redirect to `/web/login`.
+7. Submit the valid login token again.
+8. Assert the browser reaches `/web/` and the complete search page is rendered, using the same visible assertions as E2E-02.
+9. Assert no `/web.data` request, no unexpected manifest discovery request, and no uncaught page error.
+
+This test makes the long-idle condition deterministic and repeatable without sleeping for five minutes or waiting for days. It tests server-side expiry, not merely removal of a browser cookie.
+
+#### E2E-04: logout and protected-route guard
+
+1. Log in.
+2. Use the visible logout control.
+3. Expect the browser to reach `/web/login`.
+4. Confirm the session cookie is cleared.
+5. Open `/web/` and a protected detail URL directly.
+6. Expect unauthenticated requests to return to the login route rather than render protected content.
+
+This guards the inverse transition and catches cookie-path regressions.
+
+#### E2E-05: canonical path and proxy boundary
+
+Run through the test Caddy proxy:
+
+- `/web` canonicalizes to `/web/` without creating a doubled `/web/web` path.
+- `/web/login` and `/web/login.data` reach the Web UI.
+- `/web/_.data` reaches the Web UI.
+- No application flow generates `/web.data`.
+- A deliberate request to `/web.data` reaches the fallback sentinel, proving the test fixture reproduces the current routing boundary.
+- Cookie path remains `/web/`.
+
+The test must not broaden the matcher to make `/web.data` succeed. The purpose is to protect the canonical URL contract.
+
+### White-screen detection rules
+
+Every browser E2E test should collect the following diagnostics:
+
+- uncaught `pageerror` events;
+- browser console messages of type `error`;
+- failed requests;
+- HTTP error responses for same-origin document, script, stylesheet, fetch, and XHR requests;
+- full request URLs and response status codes;
+- final URL and page title;
+- screenshot and Playwright trace on failure.
+
+The test should fail immediately on an uncaught page exception. Console errors and failed requests should also fail unless explicitly allow-listed with a comment explaining why the error is expected. Avoid broad allow-lists such as "ignore all 404s".
+
+For the white-screen-specific assertion, use semantic UI locators and web-first visibility assertions. Do not use a fixed sleep. Do not use `networkidle` as the sole readiness condition: background requests and polling can make it unreliable, while a quiet network does not prove the correct route rendered.
+
+A shared assertion helper should define the minimum viable authenticated page. For this app that is the visible `OCR 検索` heading plus the `検索条件` group and the `検索語` input. If the root route renders only an empty `Outlet`, the test must fail even if the document has a title and no JavaScript exception.
+
+On failure, retain the Playwright trace and screenshot as CI artifacts. The trace should make it possible to inspect the exact action, DOM before/after, request sequence, response bodies, and console state without asking the user to reproduce the issue manually.
+
+### CI integration
+
+Add a separate browser-test job rather than making the existing unit-test job install a browser.
+
+Suggested job flow:
+
+1. Checkout and install the locked dependencies with `npm ci`.
+2. Run typecheck and production build.
+3. Install the pinned Playwright Chromium browser and required OS dependencies.
+4. Run `npm run test:e2e`.
+5. Upload the Playwright HTML report, trace files, and screenshots when the job fails.
+
+The browser job should use the same Node versions supported by the project, but initially one Chromium run per Node version is sufficient. Browser engine expansion can be a later matrix after the suite is stable.
+
+Do not make the test suite depend on a production token, production OCR database, home-network access, or the real `ddns.s13e.net` service. The staging smoke test may validate the external deployment after CI, but it must use a dedicated test account and non-production data.
+
+### Acceptance criteria for the route-discovery fix
+
+The fix is not complete merely because `routeDiscovery.mode` is configured as `"initial"` or because the login POST succeeds.
+
+The change is ready for review when:
+
+1. The production browser E2E tests pass for fresh login and expired-session re-login.
+2. The search page's key controls are visibly rendered after each transition.
+3. The test records no uncaught browser errors or unexpected failed application requests.
+4. The browser never requests `/web.data`.
+5. The initial-mode test does not issue a lazy manifest-discovery request.
+6. The reverse-proxy contract test confirms that `/web/_.data` reaches the Web UI and `/web.data` does not.
+7. The existing Node test suite, typecheck, and production build still pass.
+8. CI preserves enough artifacts to diagnose a future blank-screen failure.
+
+### Implementation boundary
+
+This section is a test design and runner decision, not an implementation commit. No dependency has been added, no package scripts or CI workflow have been changed, and no application code has been modified as part of this test redesign.
+
+The next implementation increment should be deliberately small:
+
+1. Add the Playwright Test dependency and configuration.
+2. Add the isolated production-server fixture and E2E-01 through E2E-03 first. These directly cover the incident.
+3. Add the Caddy contract test and E2E-04/05 once the initial browser harness is stable.
+4. Add CI artifact retention and browser execution.
+5. Only then consider whether component-level Browser Mode tests provide enough additional value to justify Vitest.
