@@ -16,8 +16,11 @@ function withConfig(config: unknown, run: () => void): void {
     rmSync(directory, { recursive: true, force: true });
   }
 }
-function baseConfig(japaneseSearch: Record<string, unknown> = {}): unknown {
-  return { server: { publicBaseUrl: "https://example.test/web/", cookieSecure: true }, database: { path: "/tmp/ocr.sqlite" }, auth: { databasePath: "/tmp/auth.sqlite" }, search: {}, japaneseSearch };
+function baseConfig(
+  japaneseSearch: Record<string, unknown> = {},
+  publicBaseUrl = "https://example.test/web/",
+): unknown {
+  return { server: { publicBaseUrl, cookieSecure: true }, database: { path: "/tmp/ocr.sqlite" }, auth: { databasePath: "/tmp/auth.sqlite" }, search: {}, japaneseSearch };
 }
 test("Japanese search defaults to enabled but missing files do not prevent app startup", () => {
   withConfig(baseConfig(), () => {
@@ -34,4 +37,20 @@ test("configured Japanese search paths must be absolute", () => {
   withConfig(baseConfig({ enabled: true, indexPath: "relative/index.sqlite", extensionPath: "/tmp/ext.so" }), () => {
     assert.throws(() => loadConfig(), /Japanese search index path must be absolute/);
   });
+});
+
+test("public base URL accepts both slash forms of the application root", () => {
+  for (const pathname of ["/web", "/web/"]) {
+    withConfig(baseConfig({}, `https://example.test${pathname}`), () => {
+      assert.equal(new URL(loadConfig().server.publicBaseUrl).pathname, pathname);
+    });
+  }
+});
+
+test("public base URL rejects nested, repeated-slash, and non-root paths", () => {
+  for (const pathname of ["/", "/web//", "/web/login", "/web/api/search", "/web/../other"]) {
+    withConfig(baseConfig({}, `https://example.test${pathname}`), () => {
+      assert.throws(() => loadConfig(), /server.publicBaseUrl must end in \/web/);
+    });
+  }
 });
