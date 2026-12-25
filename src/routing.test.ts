@@ -52,6 +52,12 @@ test("application root with trailing slash matches the index route", () => {
   assert.deepEqual(matchedRouteIds("/web/"), ["root", "home"]);
 });
 
+test("relative API URLs resolve beneath the canonical application root", () => {
+  const appRoot = new URL(APP_BASE_PATH, "https://example.test");
+  assert.equal(new URL("api/search", appRoot).pathname, "/web/api/search");
+  assert.equal(new URL("api/search/status", appRoot).pathname, "/web/api/search/status");
+});
+
 test("every public route matches with and without a trailing slash", () => {
   const cases: Array<[string, string[]]> = [
     ["/web/login", ["root", "login"]],
