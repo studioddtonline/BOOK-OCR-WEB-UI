@@ -533,3 +533,47 @@ References:
 The source audit changes the implementation order slightly. Before writing the browser assertions, first build and validate the minimal OCR DB fixture against the application's real `openOcrDatabase()` checks. Then implement the direct production-server E2E harness and E2E-01 through E2E-03. Only after those pass should the Caddy contract fixture and staging smoke test be added.
 
 No application configuration, application source, package manifest, lockfile, CI workflow, or test code has been changed by this follow-up audit. The findings in this section are documentation and implementation planning only.
+
+
+## Follow-up: should the browser E2E mock the OCR database?
+
+This question was revisited after reviewing the current route and runtime code. The earlier statement that a zero-row OCR SQLite fixture is required was too categorical: it is required by the current production runtime path, but it is not an inherent requirement of login/navigation tests. A mock is conceptually valid if the application exposes a clean dependency boundary that allows the browser-tested server to run without initializing OCR search.
+
+### Actual dependency path in the current implementation
+
+The current home route loader does not only depend on authentication:
+
+1. `app/routes/home.tsx` calls `getRuntime()`.
+2. `getRuntime()` in `src/runtime.server.ts` calls `getAuthRuntime()`, then unconditionally calls `openOcrDatabase()`.
+3. It then constructs `OcrSearch` over that database, even when Japanese search is disabled.
+4. The home loader reads `runtime.search.getJapaneseStatus()` to populate the initial Japanese-search availability shown by the search UI.
+
+Therefore, a browser E2E that starts the actual production build and exercises the real home route currently needs an OCR DB that passes `openOcrDatabase()`. Playwright's browser-side request interception cannot mock this in-process server dependency: the database is opened during server-side route loading, before the browser receives the page. The existing `getAuthRuntime()` / `getRuntime()` split does not solve this because the home loader currently chooses the latter.
+
+### Options considered
+
+| Option | What it tests / costs | Assessment |
+|---|---|---|
+| Mock OCR DB or `OcrSearch` inside the production server | Would require an explicit server-side injection seam or a separate test server composition. A Playwright browser route mock alone cannot replace the server module. A test-only environment switch in production runtime would add a dangerous bypass path. | Do not add a test-only production bypass solely for this test. Reconsider if a general dependency-injection boundary is justified independently. |
+| Use a minimal real, zero-row SQLite DB | Exercises the actual startup path, schema validation, FTS contract, and real `OcrSearch` construction, without production data, Japanese index, native extension, or search corpus. | **Use for the initial production-server E2E harness.** It is a small deterministic integration fixture, not a copy of the production database. |
+| Refactor the home route so it needs only auth/config and receives search availability separately | Could let login/navigation E2E run without opening OCR DB. However, it changes how initial search availability is obtained/rendered and must preserve the current status semantics. It is an application architecture change, not merely a test fixture improvement. | Keep as a possible independent refactor; do not make it a prerequisite for the login redirect regression test. |
+| Mock only the browser-facing search API | Does not remove the current server-side `getRuntime()` call from the home loader. It can be useful for later interaction tests after the page is rendered. | Insufficient for the current loader dependency. |
+
+### Why the minimal SQLite fixture is sustainable in this case
+
+The fixture does not need to reproduce the production OCR data model in full or contain any real records. It needs only the contract explicitly checked by `openOcrDatabase()`: the required columns on `source_images`, `books`, and `pages`; the external-content FTS5 trigram table; and its three synchronization triggers. Japanese search remains disabled, so the harness does not need the Japanese index or native extension. The existing `src/db.test.ts` already constructs this same minimal schema to test the database contract.
+
+To avoid schema drift, do not maintain a second, independently copied schema definition in the E2E harness. Extract the minimal schema builder into a shared test-support module and use it from both `src/db.test.ts` and the E2E fixture. Keep it test-only; do not make production startup create or migrate this database. The fixture should be created from scratch in a per-run temporary directory and deleted during teardown.
+
+This approach deliberately keeps two kinds of test distinct:
+
+- Login/session/navigation E2E uses an empty but real SQLite database because the current production home loader initializes the real runtime. It validates the integrated production startup path without depending on production data.
+- Database contract and search behavior tests remain separate. The E2E fixture does not claim to validate Japanese search, OCR ranking, real corpus performance, or the production database's contents.
+
+### Decision and conditions for revisiting
+
+For the first Playwright production-build E2E, retain the minimal real SQLite fixture, but change the implementation plan to share its schema builder with `src/db.test.ts`. Do not build a large fixture, seed representative OCR records, copy a production DB, or install Japanese search assets for login/navigation tests.
+
+If a future application refactor cleanly separates the home route's authentication/rendering requirements from OCR runtime initialization, revise the E2E harness to inject or stub the search-status dependency through that real architectural boundary. Such a refactor should have its own acceptance criteria and tests for the Japanese-search status lifecycle; it should not be introduced as an opaque test-only flag.
+
+This follow-up supersedes the earlier unqualified wording that the browser E2E "requires" an OCR DB. The precise conclusion is: **the current production route/runtime coupling requires a valid minimal OCR DB for an unmodified production-server E2E; a mock is viable only after introducing a clean server-side seam, and the present code has no such seam.**
