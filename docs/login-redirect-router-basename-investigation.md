@@ -706,3 +706,35 @@ The failure was a harness state-transfer defect, not an application/browser fail
 The correction is to pass the fixture-state path through Playwright's project/config metadata and read it from each test's `TestInfo.config.metadata`. The E2E server continues to write the fixture JSON at the same path. All scenarios now load their fixture state explicitly; no environment-variable mutation is relied upon for worker communication.
 
 The failed run's build and unit-test jobs passed, but no browser scenario was executed. The corrected branch commit triggers a fresh CI run; its result is pending. No application failure conclusion can be drawn from the first run.
+
+## Verification update: local browser run and corrected CI
+
+The repository owner completed the documented local validation on 2026-12-26:
+
+- `npm ci`: completed; 174 packages installed; audit reported 0 vulnerabilities.
+- `npx playwright install chromium`: Chromium and its required Playwright browser assets downloaded successfully.
+- `npm run build`: passed, including typecheck, client build, and server build.
+- `npm test`: passed, 46 tests, 0 failures.
+- `npm run test:e2e`: passed, all three Chromium scenarios.
+
+The local E2E server log confirms the expired-session recovery path made the expected requests:
+
+```text
+GET /web/login 200
+POST /web/login.data 202
+GET /web/_.data 200
+```
+
+The three passing browser scenarios are E2E-01 unauthenticated navigation, E2E-02 successful SPA login, and E2E-03 deterministic expired-session recovery with token submission by Enter. The authenticated search page assertions passed after each successful login. This provides local production-build browser coverage of the route transition and the reported re-login interaction.
+
+The corrected GitHub Actions run for commit `98bfa21f962b90790f1324fc2456d7444962a4fa`, run [51899148297](https://github.com/studioddtonline/BOOK-OCR-WEB-UI/actions/runs/51899148297), completed successfully:
+
+- `browser-e2e`: success.
+- `test (24)`: success.
+- `test (26)`: success.
+
+This supersedes the preceding note that the corrected run was pending. The first CI failure remains documented as a Playwright fixture-state transfer defect; the subsequent run validates the correction.
+
+### Verification boundary
+
+The current evidence demonstrates that the deterministic expired-session scenario passes in the isolated local production-build harness and in CI. It does not yet prove that the original intermittent production symptom is impossible, nor does it exercise the production Caddy/HTTPS path. The separate Caddy path-boundary fixture and HTTPS staging smoke test remain outstanding. Before merge, the remaining deployment-level verification should confirm that `/web/_.data` reaches the Web UI and that the real HTTPS/Secure-cookie deployment completes the same login/re-login flow. No production Caddy configuration or production database was changed for these tests.
