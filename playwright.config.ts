@@ -7,9 +7,10 @@ const port = 3187;
 const origin = `http://127.0.0.1:${port}`;
 const fixtureDir = mkdtempSync(join(tmpdir(), "book-ocr-web-e2e-"));
 const configPath = join(fixtureDir, "config.json");
-process.env.E2E_FIXTURE_STATE_PATH = join(fixtureDir, "fixture.json");
+const fixtureStatePath = join(fixtureDir, "fixture.json");
 
 export default defineConfig({
+  metadata: { fixtureStatePath },
   testDir: "./e2e",
   fullyParallel: false,
   workers: 1,
