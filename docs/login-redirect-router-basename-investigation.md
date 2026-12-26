@@ -668,7 +668,7 @@ The branch now includes:
 2. **E2E-02 — successful SPA login:** submit the real login form, assert the `POST /web/login.data` response is HTTP 202 with a Single Fetch redirect payload, then assert that the URL becomes `/web/` and the authenticated search UI is visible. It also checks the session cookie's `Path=/web/`, `HttpOnly`, and `SameSite=Lax` attributes, and rejects a `/web.data` request or lazy manifest-discovery request.
 3. **E2E-03 — deterministic expired-session recovery:** after login, obtain the HttpOnly cookie through Playwright's browser-context API, hash its value using the same SHA-256 convention as `SessionStore`, and set the matching row's expiry in the isolated auth DB to a past timestamp. The browser cookie is retained. Reloading must return to the login page; submitting the valid token again must render the search page.
 
-Each scenario records uncaught page errors, console errors, and non-aborted failed requests. A successful test requires these collections to remain empty. The authenticated-page assertion is semantic: `OCR 検索`, `検索条件`, the `検索語` input, and the `検索` and `ログアウト` controls must be visible. A root-only empty `Outlet` therefore cannot pass.
+Each scenario records uncaught page errors, console errors, same-origin HTTP error responses (4xx/5xx), and non-aborted failed requests. A successful test requires these collections to remain empty. The authenticated-page assertion is semantic: `OCR 検索`, `検索条件`, the `検索語` input, and the `検索` and `ログアウト` controls must be visible. A root-only empty `Outlet` therefore cannot pass.
 
 ### CI changes
 
@@ -686,7 +686,7 @@ This keeps browser installation and E2E runtime out of the Node 26 matrix while 
 
 ### Current verification status and remaining work
 
-No local build, Node test, Playwright test, or browser run has been executed by the assistant. The repository owner runs local npm commands, so the next verification is to run the normal install/build/unit-test sequence and then the new Chromium suite in the local environment. CI will independently execute the same production-build browser path.
+No local build, Node test, Playwright test, or browser run has been executed by the assistant. The repository owner runs local npm commands. Local verification is: `npm ci`, install Chromium with `npx playwright install chromium` (or `npx playwright install --with-deps chromium` when Linux system dependencies are missing), run `npm run build`, then `npm test` and `npm run test:e2e`. CI independently executes the production-build browser path.
 
 The current browser suite tests the Web UI directly over loopback. It does **not yet** include the separate Caddy path-boundary fixture (`/web/_.data` versus `/web.data`) or an HTTPS staging smoke test. Those remain follow-up coverage after E2E-01 through E2E-03 are verified. The suite also does not claim to test OCR ranking, Japanese indexing, or successful search execution.
 
