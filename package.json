@@ -14,7 +14,8 @@
     "test": "tsx --test \"src/**/*.test.ts\"",
     "test:e2e": "playwright test",
     "token": "node --disable-warning=ExperimentalWarning dist/cli/tokens.js",
-    "token:dev": "tsx --disable-warning=ExperimentalWarning src/cli/tokens.ts"
+    "token:dev": "tsx --disable-warning=ExperimentalWarning src/cli/tokens.ts",
+    "test:e2e:staging": "playwright test e2e/staging-https.spec.ts"
   },
   "dependencies": {
     "@react-router/express": "^8.5.1",
