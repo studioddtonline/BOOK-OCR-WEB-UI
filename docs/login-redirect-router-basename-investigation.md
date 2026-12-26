@@ -819,3 +819,35 @@ docker: Error response from daemon: ... exec: "run": executable file not found i
 The pinned Caddy image did not provide the expected executable entrypoint in this invocation. The Docker command passed `run` as the container command, so the runtime attempted to execute a program literally named `run`. The fallback now explicitly invokes `caddy run ...` inside the container. This is a test-harness startup correction; no application or Caddy routing behavior was changed.
 
 The correction is committed separately. A new Actions run is required to establish whether the Caddy listener, internal TLS certificate, and browser assertions all work end-to-end.
+
+
+### Local Caddy startup failure and correction
+
+The repository owner ran the Caddy-proxied browser suite locally after the previous implementation. The application started and served `GET /web/login`, but the Caddy test process exited before Playwright began:
+
+```text
+failed to install root certificate: failed to execute sudo: exit status 1
+...
+loading initial config: ... listening on :80: bind: permission denied
+```
+
+These messages identify two independent setup behaviors:
+
+- The HTTPS site address `https://localhost:3188` activates Caddy automatic HTTPS. Caddy attempts to add an HTTP-to-HTTPS redirect listener on privileged port 80. The local unprivileged test process cannot bind that port, and this is the fatal startup error.
+- The `tls internal` issuer attempts to install its generated root CA into host trust stores. That installation is unnecessary for this test because Playwright is explicitly configured with `ignoreHTTPSErrors: true`. The failed `sudo` trust-store operation is noisy and can prompt or fail in non-interactive environments, but it is not the fatal listener error shown here.
+
+The test-only Caddyfile global options are therefore:
+
+```caddyfile
+{
+    admin off
+    auto_https disable_redirects
+    skip_install_trust
+}
+```
+
+`auto_https disable_redirects` retains certificate issuance for the explicit HTTPS site while disabling only the automatic port-80 redirect listener. The separate explicit HTTP readiness site remains available on `127.0.0.1:3189`. `skip_install_trust` keeps Caddy from attempting to modify host trust stores; the test browser continues to accept the isolated local certificate through Playwright's test-only TLS setting.
+
+This change is confined to `e2e/fixtures/Caddyfile`. It does not modify the production Caddy configuration, its route matcher, the Web UI server, or browser navigation behavior.
+
+The repository owner must rerun `npm run test:e2e` locally to verify Caddy startup and all browser scenarios. Until that run completes, this is a configuration-level correction supported by Caddy's documented options, not a claim that the local E2E has passed.
