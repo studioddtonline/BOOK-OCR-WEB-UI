@@ -807,3 +807,15 @@ This implementation is committed to the PR branch, but it has **not yet been run
 The local Caddy HTTPS fixture validates Caddy's actual path matcher, reverse proxy behavior, HTTPS request origin, and Secure-cookie handling. It is not a substitute for a publicly trusted certificate and the actual staging Caddy deployment. The opt-in staging smoke test remains unexecuted until a separate staging URL and dedicated token exist.
 
 The staging smoke test verifies normal login/logout, not deterministic server-side session expiry. The deterministic expiry test remains in the isolated local E2E harness, where the test can safely update the disposable auth database. Reproducing expiry against a deployed staging instance would require a separate controlled mechanism to expire that staging session; this test intentionally does not expose a production or staging test-only endpoint for doing so.
+
+### CI failure and correction: Docker Caddy entrypoint
+
+The first Actions run for this Caddy-proxied E2E change reached the browser-test startup but failed before Playwright executed any test. Both Node-version test/build jobs succeeded. The browser job failed while starting the Docker fallback:
+
+```text
+docker: Error response from daemon: ... exec: "run": executable file not found in $PATH
+```
+
+The pinned Caddy image did not provide the expected executable entrypoint in this invocation. The Docker command passed `run` as the container command, so the runtime attempted to execute a program literally named `run`. The fallback now explicitly invokes `caddy run ...` inside the container. This is a test-harness startup correction; no application or Caddy routing behavior was changed.
+
+The correction is committed separately. A new Actions run is required to establish whether the Caddy listener, internal TLS certificate, and browser assertions all work end-to-end.
