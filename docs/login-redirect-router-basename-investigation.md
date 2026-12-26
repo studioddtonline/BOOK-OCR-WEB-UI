@@ -851,3 +851,30 @@ The test-only Caddyfile global options are therefore:
 This change is confined to `e2e/fixtures/Caddyfile`. It does not modify the production Caddy configuration, its route matcher, the Web UI server, or browser navigation behavior.
 
 The repository owner must rerun `npm run test:e2e` locally to verify Caddy startup and all browser scenarios. Until that run completes, this is a configuration-level correction supported by Caddy's documented options, not a claim that the local E2E has passed.
+
+
+## Verification update: Caddy-proxied local E2E and CI (2026-12-26)
+
+The repository owner has now rerun the complete local validation after the Caddy fixture startup correction. Results:
+
+- `npm run build`: passed.
+- `npm test`: passed (46 passed, 0 failed, 0 skipped).
+- `npm run test:e2e`: Caddy started successfully and Playwright completed the local suite with 3 passed and 1 skipped.
+
+The three executed Chromium scenarios all passed:
+
+1. E2E-01 unauthenticated root navigation to the login page.
+2. E2E-02 successful SPA login through the HTTPS Caddy proxy, including the `/web/_.data` versus `/web.data` routing boundary and Secure session-cookie assertions.
+3. E2E-03 deterministic expired-session recovery: the browser retained its HttpOnly cookie, the isolated server-side session row was expired, and submitting the valid token with Enter returned to the authenticated search UI.
+
+The single skipped test is intentional: `e2e/staging-https.spec.ts` is an opt-in deployment smoke test. It is skipped unless both `E2E_STAGING_BASE_URL` and `E2E_STAGING_LOGIN_TOKEN` are supplied. No staging URL or dedicated staging token was supplied for this run. This is not a skipped local regression scenario and does not reduce the three local Caddy/HTTPS browser scenarios that were executed. To run it against a separately deployed staging environment, use `npm run test:e2e:staging` with those two variables; the test refuses the known production hostname and must not be pointed at production.
+
+GitHub Actions for the current PR head commit `67e41e1741221dc3e0ee99db5177695714f6400b` completed successfully: CI run [51918924440](https://github.com/studioddtonline/BOOK-OCR-WEB-UI/actions/runs/51918924440) has conclusion `success`.
+
+### Updated verification boundary
+
+The test-only Caddy fixture has now been exercised locally. The evidence covers the production path matcher, reverse-proxy behavior, local HTTPS origin, Secure-cookie handling, and all three browser scenarios. CI also passes for this PR head.
+
+The optional real-staging smoke test remains unrun because its dedicated staging URL and token are not available. Therefore the suite does not yet verify a publicly trusted certificate or the actual deployed Caddy instance. The original intermittent production symptom is covered by a deterministic browser regression test, but should not be described as conclusively impossible in the deployed environment until a separate staging deployment has passed its smoke test.
+
+No production Caddy configuration, production database, production login token, or public DDNS endpoint was changed or used by this local test run.
