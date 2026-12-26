@@ -691,3 +691,18 @@ No local build, Node test, Playwright test, or browser run has been executed by 
 The current browser suite tests the Web UI directly over loopback. It does **not yet** include the separate Caddy path-boundary fixture (`/web/_.data` versus `/web.data`) or an HTTPS staging smoke test. Those remain follow-up coverage after E2E-01 through E2E-03 are verified. The suite also does not claim to test OCR ranking, Japanese indexing, or successful search execution.
 
 No production config, production database, production token, public DDNS URL, or home-network route is used by this harness.
+
+
+### First CI execution and harness correction
+
+The first GitHub Actions run on commit `d28df07` produced:
+
+- Node 24: success (install, typecheck, production build, Node tests).
+- Node 26: success (install, typecheck, production build, Node tests).
+- Chromium E2E: failed before executing E2E-01.
+
+The failure was a harness state-transfer defect, not an application/browser failure: the test worker did not inherit a `process.env` mutation made while loading `playwright.config.ts`. The worker therefore attempted to read an undefined fixture-state path and reported ENOENT for the temporary `fixture.json`.
+
+The correction is to pass the fixture-state path through Playwright's project/config metadata and read it from each test's `TestInfo.config.metadata`. The E2E server continues to write the fixture JSON at the same path. All scenarios now load their fixture state explicitly; no environment-variable mutation is relied upon for worker communication.
+
+The failed run's build and unit-test jobs passed, but no browser scenario was executed. The corrected branch commit triggers a fresh CI run; its result is pending. No application failure conclusion can be drawn from the first run.
