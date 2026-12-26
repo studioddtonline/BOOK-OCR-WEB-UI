@@ -71,6 +71,7 @@ test("E2E-01: unauthenticated root navigation renders the login page", async ({ 
 });
 
 test("E2E-02: successful SPA login redirect renders the authenticated search page", async ({ page }, testInfo) => {
+  const fixture = loadFixture(testInfo);
   const assertNoBrowserErrors = monitorBrowserErrors(page);
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
@@ -98,10 +99,11 @@ test("E2E-02: successful SPA login redirect renders the authenticated search pag
 });
 
 test("E2E-03: expired server-side session can log in again without a blank page", async ({ page }, testInfo) => {
+  const fixture = loadFixture(testInfo);
   const assertNoBrowserErrors = monitorBrowserErrors(page);
 
   await page.goto("login");
-  await submitLogin(page);
+  await submitLogin(page, fixture);
 
   const cookies = await page.context().cookies();
   const sessionCookie = cookies.find((cookie) => cookie.name === "ocrweb_session");
