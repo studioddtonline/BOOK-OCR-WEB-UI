@@ -1,0 +1,26 @@
+{
+	admin off
+}
+
+# HTTP listener is only a readiness probe for Playwright's webServer.
+http://127.0.0.1:3189 {
+	@web path /web /web/*
+	handle @web {
+		reverse_proxy 127.0.0.1:3187
+	}
+	handle {
+		respond "CADDY_FALLBACK" 200
+	}
+}
+
+# Browser traffic uses HTTPS so the suite also exercises Secure cookies.
+https://localhost:3188 {
+	tls internal
+	@web path /web /web/*
+	handle @web {
+		reverse_proxy 127.0.0.1:3187
+	}
+	handle {
+		respond "CADDY_FALLBACK" 200
+	}
+}
