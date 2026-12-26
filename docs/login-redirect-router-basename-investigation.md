@@ -577,3 +577,43 @@ For the first Playwright production-build E2E, retain the minimal real SQLite fi
 If a future application refactor cleanly separates the home route's authentication/rendering requirements from OCR runtime initialization, revise the E2E harness to inject or stub the search-status dependency through that real architectural boundary. Such a refactor should have its own acceptance criteria and tests for the Japanese-search status lifecycle; it should not be introduced as an opaque test-only flag.
 
 This follow-up supersedes the earlier unqualified wording that the browser E2E "requires" an OCR DB. The precise conclusion is: **the current production route/runtime coupling requires a valid minimal OCR DB for an unmodified production-server E2E; a mock is viable only after introducing a clean server-side seam, and the present code has no such seam.**
+
+
+## Follow-up: architecture boundary versus a shared SQLite test fixture
+
+The current implementation was reviewed further to decide whether to refactor the home loader/runtime boundary before adding Playwright.
+
+### What the current route dependencies actually imply
+
+The home loader calls `getRuntime()` even when Japanese search is disabled. This initializes both the OCR SQLite connection and `OcrSearch`, then reads `getJapaneseStatus()`. However, the UI's Japanese-status polling effect runs only while the initial status is `initializing` or `recovering`; when Japanese search is disabled, the status is immediately `unavailable` and no polling request is needed.
+
+The search-status API also calls `getRuntime()` inside its availability callback. The callback is evaluated for an authorized request. The search action obtains the search runtime after validating the request and query. Thus the OCR runtime is needed for actual search and for status checks while Japanese search is starting/recovering, but not inherently for authentication itself or for rendering a page whose Japanese-search status is already known to be disabled.
+
+This reveals a possible seam that the previous assessment did not fully articulate: for a test configuration with Japanese search disabled, the home loader could derive the known `unavailable` status from `AuthRuntime.config` and avoid opening the OCR database. A broader lazy initialization design could also defer OCR runtime construction until a search/status operation actually needs it.
+
+### Refactor options
+
+| Option | Scope | Benefits | Costs / risks |
+|---|---|---|---|
+| Keep current route/runtime behavior and share a minimal SQLite fixture | Test-support-only change | Exercises the actual production home-loader and runtime path. No application behavior changes. Existing DB contract fixture can be reused rather than duplicated. | Browser harness still needs Node SQLite and a valid FTS5 build. |
+| Small home-loader split for the known-disabled configuration | Application change: use `getAuthRuntime()` for auth/config; call `getRuntime()` only when Japanese search is enabled and its actual status is needed | With Japanese search disabled, the page can render its explicit unavailable state without OCR DB initialization. This is a legitimate behavior improvement for a configuration where search is intentionally unavailable. | Creates two loader paths; must test enabled and disabled status semantics. It does not eliminate the OCR DB requirement for search or for enabled-status initialization. |
+| General lazy search-runtime initialization | Application/runtime change: keep auth runtime independent and construct OCR runtime only when a search or readiness operation requests it | Stronger separation of authentication and search availability; can reduce coupling between SSR/login and OCR DB startup failures. | Requires careful handling of initializing/recovering/unavailable states, first-request initialization, concurrent requests, startup failures, shutdown, and retry behavior. More than needed for this redirect regression. |
+| Inject a fake `Runtime` into the production server for E2E | Test-specific dependency injection or environment branch | Can remove DB from this E2E entirely. | Adds a test-only production composition path and risks validating behavior that differs from deployment. Not recommended. |
+
+### Decision
+
+**Do not undertake a general runtime refactor solely to avoid a tiny E2E database fixture.** The regression under investigation concerns the production client router's manifest and login redirect. The safest first E2E is to exercise the same production route/runtime path with a zero-row SQLite database.
+
+However, the small disabled-configuration seam is real and may be worthwhile independently: if `japaneseSearch.enabled === false`, the home loader already knows the Japanese search state without consulting `OcrSearch`. Avoiding OCR DB initialization in that case would make the page's behavior more consistent with the declared disabled state. This is an optional application improvement, not a prerequisite for Playwright and not yet approved for implementation.
+
+For sustainable fixture maintenance, extract the existing `createSchema()` helper from `src/db.test.ts` into a test-only module (for example `src/test-support/ocr-database.ts`) and reuse it from both the DB unit test and the Playwright server fixture. The E2E fixture should create a fresh file in its temporary directory and remove it at teardown. It must not seed production records or pretend to test OCR ranking or Japanese search.
+
+### Consequences for the test plan
+
+- Keep E2E-01 through E2E-03 focused on the production browser route transition and rendered UI.
+- Initially use the shared minimal SQLite fixture to avoid changing application code before the regression is covered.
+- Add a separate test for the disabled Japanese-search UI state if the small home-loader split is later accepted.
+- Keep actual OCR DB schema/FTS validation in `src/db.test.ts`; keep OCR search behavior in the OCR-SEARCH test suite. The browser fixture only proves that the integrated server can start and render the authenticated page.
+- Do not add a mock `OcrSearch` implementation or a test-only runtime bypass.
+
+This decision supersedes any implication that the home loader has no possible separation seam. A seam exists for the known-disabled state, but the evidence does not justify a broader runtime redesign as a prerequisite to the browser regression suite.
