@@ -1,16 +1,20 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 type FixtureState = {
   authDatabasePath: string;
   loginToken: string;
 };
 
-const fixture = JSON.parse(
-  readFileSync(process.env.E2E_FIXTURE_STATE_PATH!, "utf8"),
-) as FixtureState;
+function loadFixture(testInfo: TestInfo): FixtureState {
+  const path = testInfo.config.metadata["fixtureStatePath"];
+  if (typeof path !== "string") {
+    throw new Error("Playwright metadata.fixtureStatePath is not configured");
+  }
+  return JSON.parse(readFileSync(path, "utf8")) as FixtureState;
+}
 
 function monitorBrowserErrors(page: Page): () => Promise<void> {
   const errors: string[] = [];
@@ -32,7 +36,7 @@ function monitorBrowserErrors(page: Page): () => Promise<void> {
   return async () => expect(errors, errors.join("\n")).toEqual([]);
 }
 
-async function submitLogin(page: Page, submitBy: "click" | "enter" = "click"): Promise<void> {
+async function submitLogin(page: Page, fixture: FixtureState, submitBy: "click" | "enter" = "click"): Promise<void> {
   const responsePromise = page.waitForResponse((response) =>
     response.request().method() === "POST" &&
     new URL(response.url()).pathname === "/web/login.data",
@@ -54,7 +58,8 @@ async function submitLogin(page: Page, submitBy: "click" | "enter" = "click"): P
   await expect(page.getByRole("heading", { name: "OCR 検索" })).toBeVisible();
 }
 
-test("E2E-01: unauthenticated root navigation renders the login page", async ({ page }) => {
+test("E2E-01: unauthenticated root navigation renders the login page", async ({ page }, testInfo) => {
+  const fixture = loadFixture(testInfo);
   const assertNoBrowserErrors = monitorBrowserErrors(page);
 
   await page.goto("./");
@@ -65,13 +70,13 @@ test("E2E-01: unauthenticated root navigation renders the login page", async ({ 
   await assertNoBrowserErrors();
 });
 
-test("E2E-02: successful SPA login redirect renders the authenticated search page", async ({ page }) => {
+test("E2E-02: successful SPA login redirect renders the authenticated search page", async ({ page }, testInfo) => {
   const assertNoBrowserErrors = monitorBrowserErrors(page);
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
 
   await page.goto("login");
-  await submitLogin(page);
+  await submitLogin(page, fixture);
 
   await expect(page.getByText("検索条件", { exact: true })).toBeVisible();
   await expect(page.getByLabel("検索語")).toBeVisible();
@@ -92,7 +97,7 @@ test("E2E-02: successful SPA login redirect renders the authenticated search pag
   await assertNoBrowserErrors();
 });
 
-test("E2E-03: expired server-side session can log in again without a blank page", async ({ page }) => {
+test("E2E-03: expired server-side session can log in again without a blank page", async ({ page }, testInfo) => {
   const assertNoBrowserErrors = monitorBrowserErrors(page);
 
   await page.goto("login");
@@ -117,7 +122,7 @@ test("E2E-03: expired server-side session can log in again without a blank page"
   await page.waitForURL("**/web/login");
   await expect(page.getByLabel("ログイントークン")).toBeVisible();
 
-  await submitLogin(page, "enter");
+  await submitLogin(page, fixture, "enter");
   await expect(page.getByRole("heading", { name: "OCR 検索" })).toBeVisible();
 
   await assertNoBrowserErrors();
