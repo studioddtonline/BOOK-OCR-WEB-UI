@@ -12,8 +12,8 @@ mkdirSync(configDir, { recursive: true });
 
 const env = {
   ...process.env,
-  CADDY_DATA_DIR: dataDir,
-  CADDY_CONFIG_DIR: configDir,
+  XDG_DATA_HOME: dataDir,
+  XDG_CONFIG_HOME: configDir,
 };
 
 let child;
@@ -37,8 +37,8 @@ function start(command, args, childEnv, allowDockerFallback = false) {
         "--volume", `${caddyfile}:/etc/caddy/Caddyfile:ro`,
         "--volume", `${dataDir}:/data`,
         "--volume", `${configDir}:/config`,
-        "--env", "CADDY_DATA_DIR=/data",
-        "--env", "CADDY_CONFIG_DIR=/config",
+        "--env", "XDG_DATA_HOME=/data",
+        "--env", "XDG_CONFIG_HOME=/config",
         "caddy:2.10.2-alpine",
         "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile",
       ], process.env);
