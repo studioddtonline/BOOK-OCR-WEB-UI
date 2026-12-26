@@ -617,3 +617,77 @@ For sustainable fixture maintenance, extract the existing `createSchema()` helpe
 - Do not add a mock `OcrSearch` implementation or a test-only runtime bypass.
 
 This decision supersedes any implication that the home loader has no possible separation seam. A seam exists for the known-disabled state, but the evidence does not justify a broader runtime redesign as a prerequisite to the browser regression suite.
+
+
+## Implementation record: initial route manifest and browser E2E harness
+
+The first implementation slice has now been added to this branch. This section records the changes and the verification boundary; it does not claim that the tests have passed.
+
+### Application configuration
+
+`react-router.config.ts` now sets:
+
+```ts
+routeDiscovery: {
+  mode: "initial",
+},
+```
+
+The canonical `APP_BASE_PATH` remains unchanged. It is still `/web/`. No Caddy routing, login form, redirect destination, or SPA navigation behavior was changed.
+
+This applies the source-level recommendation above: the complete route manifest is present from the initial document, rather than relying on the basename-sensitive lazy partial-manifest path. The browser E2E must still demonstrate that the login redirect renders the destination correctly.
+
+### Shared minimal OCR database fixture
+
+The schema builder previously local to `src/db.test.ts` was extracted to `src/test-support/ocr-database.ts` as `createOcrDatabase()`.
+
+- The existing database contract tests now call the shared helper.
+- The helper retains the exact three tables, FTS5 external-content trigram table, and insert/delete/update synchronization triggers.
+- The missing-update-trigger negative test remains supported through the `omitUpdateTrigger` option.
+- The browser fixture creates a new, empty database in a per-run OS temporary directory. It does not copy production data, seed OCR records, or enable Japanese search.
+
+This prevents the browser harness from maintaining a second copy of the schema definition.
+
+### Playwright harness
+
+The branch now includes:
+
+- `@playwright/test` pinned to `1.66.1`, with its `playwright` and `playwright-core` dependencies recorded in `package-lock.json`.
+- `playwright.config.ts`, with one Chromium worker, a local base URL under `/web/`, retained traces on failure, screenshots on failure, and an HTML report.
+- `scripts/e2e-server.mjs`, which creates the temporary OCR DB, creates a dedicated login token through the real `LoginTokenStore`, writes a test-only config, and launches `scripts/start.mjs` against the production build.
+- The server harness runs with `NODE_ENV=production`; it does not use the Vite development server.
+- The server harness removes its temporary fixture directory when the app process exits.
+- The loopback test config uses `http://127.0.0.1:3187/web/` and `cookieSecure: false` so the browser can exercise the real Origin check and session cookie without TLS. This is test-only and does not change production's HTTPS/Secure-cookie configuration.
+- The initial suite is serialized on port 3187 (`workers: 1`, `reuseExistingServer: false`). A port collision should fail the E2E startup rather than attach to an unrelated server.
+
+### Browser scenarios implemented
+
+`e2e/login-session.spec.ts` currently contains:
+
+1. **E2E-01 — unauthenticated root navigation:** open `/web/`, follow the redirect to `/web/login`, and assert that the login heading and token input are visible.
+2. **E2E-02 — successful SPA login:** submit the real login form, assert the `POST /web/login.data` response is HTTP 202 with a Single Fetch redirect payload, then assert that the URL becomes `/web/` and the authenticated search UI is visible. It also checks the session cookie's `Path=/web/`, `HttpOnly`, and `SameSite=Lax` attributes, and rejects a `/web.data` request or lazy manifest-discovery request.
+3. **E2E-03 — deterministic expired-session recovery:** after login, obtain the HttpOnly cookie through Playwright's browser-context API, hash its value using the same SHA-256 convention as `SessionStore`, and set the matching row's expiry in the isolated auth DB to a past timestamp. The browser cookie is retained. Reloading must return to the login page; submitting the valid token again must render the search page.
+
+Each scenario records uncaught page errors, console errors, and non-aborted failed requests. A successful test requires these collections to remain empty. The authenticated-page assertion is semantic: `OCR 検索`, `検索条件`, the `検索語` input, and the `検索` and `ログアウト` controls must be visible. A root-only empty `Outlet` therefore cannot pass.
+
+### CI changes
+
+The existing Node 24/26 job now uses `npm ci` rather than `npm install`, then retains its typecheck, production build, and Node test steps.
+
+A separate Node 24 Chromium job:
+
+1. runs `npm ci`;
+2. builds the production app;
+3. installs Chromium and its Linux dependencies with `npx playwright install --with-deps chromium`;
+4. runs `npm run test:e2e`;
+5. uploads `test-results/` if the job fails.
+
+This keeps browser installation and E2E runtime out of the Node 26 matrix while retaining build/type/test compatibility checks on both supported Node versions.
+
+### Current verification status and remaining work
+
+No local build, Node test, Playwright test, or browser run has been executed by the assistant. The repository owner runs local npm commands, so the next verification is to run the normal install/build/unit-test sequence and then the new Chromium suite in the local environment. CI will independently execute the same production-build browser path.
+
+The current browser suite tests the Web UI directly over loopback. It does **not yet** include the separate Caddy path-boundary fixture (`/web/_.data` versus `/web.data`) or an HTTPS staging smoke test. Those remain follow-up coverage after E2E-01 through E2E-03 are verified. The suite also does not claim to test OCR ranking, Japanese indexing, or successful search execution.
+
+No production config, production database, production token, public DDNS URL, or home-network route is used by this harness.
