@@ -18,6 +18,11 @@ function monitorBrowserErrors(page: Page): () => Promise<void> {
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(`console: ${message.text()}`);
   });
+  page.on("response", (response) => {
+    if (response.status() >= 400) {
+      errors.push(`HTTP ${response.status()}: ${response.request().method()} ${response.url()}`);
+    }
+  });
   page.on("requestfailed", (request) => {
     const reason = request.failure()?.errorText ?? "unknown";
     if (reason !== "net::ERR_ABORTED") {
