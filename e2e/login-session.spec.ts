@@ -32,13 +32,18 @@ function monitorBrowserErrors(page: Page): () => Promise<void> {
   return async () => expect(errors, errors.join("\n")).toEqual([]);
 }
 
-async function submitLogin(page: Page): Promise<void> {
+async function submitLogin(page: Page, submitBy: "click" | "enter" = "click"): Promise<void> {
   const responsePromise = page.waitForResponse((response) =>
     response.request().method() === "POST" &&
     new URL(response.url()).pathname === "/web/login.data",
   );
-  await page.getByLabel("ログイントークン").fill(fixture.loginToken);
-  await page.getByRole("button", { name: "ログイン" }).click();
+  const tokenInput = page.getByLabel("ログイントークン");
+  await tokenInput.fill(fixture.loginToken);
+  if (submitBy === "enter") {
+    await tokenInput.press("Enter");
+  } else {
+    await page.getByRole("button", { name: "ログイン" }).click();
+  }
 
   const response = await responsePromise;
   expect(response.status()).toBe(202);
@@ -112,7 +117,7 @@ test("E2E-03: expired server-side session can log in again without a blank page"
   await page.waitForURL("**/web/login");
   await expect(page.getByLabel("ログイントークン")).toBeVisible();
 
-  await submitLogin(page);
+  await submitLogin(page, "enter");
   await expect(page.getByRole("heading", { name: "OCR 検索" })).toBeVisible();
 
   await assertNoBrowserErrors();
