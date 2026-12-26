@@ -47,7 +47,7 @@ async function submitLogin(page: Page): Promise<void> {
 test("E2E-01: unauthenticated root navigation renders the login page", async ({ page }) => {
   const assertNoBrowserErrors = monitorBrowserErrors(page);
 
-  await page.goto("/");
+  await page.goto("./");
   await page.waitForURL("**/web/login");
   await expect(page.getByRole("heading", { name: "BOOK-OCR Web UI" })).toBeVisible();
   await expect(page.getByLabel("ログイントークン")).toBeVisible();
