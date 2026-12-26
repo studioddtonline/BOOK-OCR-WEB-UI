@@ -738,3 +738,72 @@ This supersedes the preceding note that the corrected run was pending. The first
 ### Verification boundary
 
 The current evidence demonstrates that the deterministic expired-session scenario passes in the isolated local production-build harness and in CI. It does not yet prove that the original intermittent production symptom is impossible, nor does it exercise the production Caddy/HTTPS path. The separate Caddy path-boundary fixture and HTTPS staging smoke test remain outstanding. Before merge, the remaining deployment-level verification should confirm that `/web/_.data` reaches the Web UI and that the real HTTPS/Secure-cookie deployment completes the same login/re-login flow. No production Caddy configuration or production database was changed for these tests.
+
+## Follow-up implementation: Caddy path boundary and HTTPS proxy coverage
+
+The next test slice has been added to PR #15. It extends the production-build browser harness so browser traffic passes through an isolated Caddy instance instead of connecting directly to the Web UI server.
+
+### Test-only Caddy topology
+
+`e2e/fixtures/Caddyfile` reproduces the production path matcher exactly:
+
+```caddyfile
+@web path /web /web/*
+handle @web {
+    reverse_proxy 127.0.0.1:3187
+}
+handle {
+    respond "CADDY_FALLBACK" 200
+}
+```
+
+The fallback response is a test sentinel in place of the production MCP upstream. This makes the path boundary observable without starting, contacting, or modifying the MCP server.
+
+The fixture exposes:
+- HTTP `127.0.0.1:3189` only as a Playwright readiness endpoint.
+- HTTPS `localhost:3188` for all browser traffic, using Caddy's internal test CA.
+
+The browser suite therefore uses the same Caddy matcher over HTTPS. The Web UI server remains on loopback HTTP, as in the real reverse-proxy topology. Its test configuration declares the external origin as `https://localhost:3188/web/` and enables `cookieSecure`; the login action must consequently issue a Secure session cookie.
+
+`scripts/e2e-caddy.mjs` starts a locally installed Caddy binary when available. If it is not on PATH, it falls back to the pinned `caddy:2.10.2-alpine` Docker image using host networking. Caddy's data/config directories are isolated under a temporary directory and removed when the process exits. The test does not read or modify the host's production Caddyfile, certificates, or Caddy data directory.
+
+### Browser assertions added
+
+The existing login E2E now runs through the HTTPS Caddy listener. In addition to the existing SPA navigation and expired-session assertions, E2E-02 verifies:
+
+1. The session cookie has `Path=/web/`, `HttpOnly`, `SameSite=Lax`, and `Secure`.
+2. An authenticated request to `/web/_.data` is proxied to the Web UI and does not receive the fallback sentinel.
+3. A request to `/web.data` receives the fallback sentinel, proving that it does not match the Web UI route.
+4. No browser request is generated for `/web.data` during normal login navigation.
+
+This tests the exact path distinction that regressed when the basename was temporarily changed to `/web`, while leaving the production Caddy configuration untouched.
+
+### Opt-in real HTTPS staging smoke test
+
+A separate `e2e/staging-https.spec.ts` and `npm run test:e2e:staging` command have been added. The test is skipped unless both environment variables are explicitly supplied:
+
+- `E2E_STAGING_BASE_URL`: the HTTPS staging application base, ending in `/web/` (or the staging origin, in which case `/web/` is appended).
+- `E2E_STAGING_LOGIN_TOKEN`: a dedicated staging-only login token.
+
+When enabled, it uses normal certificate validation (unlike the local internal-CA fixture), submits the token through the browser, verifies the final search page and Secure/HttpOnly/SameSite cookie attributes, then logs out and verifies the session cookie is cleared. It explicitly refuses the known production hostname `ddns.s13e.net`. Tracing and screenshots are disabled for this test so the supplied token is not captured in failure artifacts.
+
+Example invocation after a separate staging deployment is available:
+
+```sh
+export E2E_STAGING_BASE_URL='https://<staging-host>/web/'
+read -rsp 'Staging test token: ' E2E_STAGING_LOGIN_TOKEN
+export E2E_STAGING_LOGIN_TOKEN
+printf '\\n'
+npm run test:e2e:staging
+unset E2E_STAGING_LOGIN_TOKEN
+```
+
+Use a dedicated, revocable staging token. Do not point this test at production and do not use a production login token.
+
+### Verification status and limits
+
+This implementation is committed to the PR branch, but it has **not yet been run locally by the repository owner or completed in CI**. The next local validation should run the documented build/test commands and `npm run test:e2e`; the browser suite now requires either a local Caddy binary or Docker. The CI runner can use the pinned Docker fallback if Caddy is not installed.
+
+The local Caddy HTTPS fixture validates Caddy's actual path matcher, reverse proxy behavior, HTTPS request origin, and Secure-cookie handling. It is not a substitute for a publicly trusted certificate and the actual staging Caddy deployment. The opt-in staging smoke test remains unexecuted until a separate staging URL and dedicated token exist.
+
+The staging smoke test verifies normal login/logout, not deterministic server-side session expiry. The deterministic expiry test remains in the isolated local E2E harness, where the test can safely update the disposable auth database. Reproducing expiry against a deployed staging instance would require a separate controlled mechanism to expire that staging session; this test intentionally does not expose a production or staging test-only endpoint for doing so.
