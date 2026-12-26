@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canonicalRootRedirectLocation } from "./routing.js";
+import { APP_BASE_PATH, canonicalRootRedirectLocation } from "./routing.js";
+
+test("the app basename remains the canonical trailing-slash path", () => {
+  assert.equal(APP_BASE_PATH, "/web/");
+});
 
 test("canonical app root redirect adds trailing slash and preserves search params", () => {
   assert.equal(
@@ -23,7 +27,7 @@ test("non-root app paths are never treated as canonical root redirects", () => {
     "/web/web/_.data",
   ]) {
     assert.equal(
-      canonicalRootRedirectLocation(`https://example.test${pathname}`),
+      canonicalRootRedirectLocation("https://example.test" + pathname),
       null,
       pathname,
     );

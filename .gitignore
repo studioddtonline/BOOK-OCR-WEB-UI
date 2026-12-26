@@ -9,3 +9,7 @@ config/*.sqlite-*
 .env
 .env.*
 !.env.example
+
+# Playwright browser test artifacts and temporary fixture state
+/test-results/
+/playwright/.tmp/
