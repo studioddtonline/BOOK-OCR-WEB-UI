@@ -40,7 +40,7 @@ function start(command, args, childEnv, allowDockerFallback = false) {
         "--env", "XDG_DATA_HOME=/data",
         "--env", "XDG_CONFIG_HOME=/config",
         "caddy:2.10.2-alpine",
-        "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile",
+        "caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile",
       ], process.env);
       return;
     }
