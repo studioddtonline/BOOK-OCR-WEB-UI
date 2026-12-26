@@ -3,10 +3,6 @@ import { expect, test } from "@playwright/test";
 const configuredBaseUrl = process.env.E2E_STAGING_BASE_URL;
 const loginToken = process.env.E2E_STAGING_LOGIN_TOKEN;
 
-test.skip(
-  !configuredBaseUrl || !loginToken,
-  "Set E2E_STAGING_BASE_URL and E2E_STAGING_LOGIN_TOKEN to run the opt-in HTTPS staging smoke test.",
-);
 test.use({ trace: "off", screenshot: "off" });
 
 function getStagingBaseUrl(value: string): string {
@@ -28,6 +24,10 @@ function getStagingBaseUrl(value: string): string {
 }
 
 test("HTTPS staging smoke: login sets a Secure cookie and logout clears the session", async ({ browser }) => {
+  test.skip(
+    !configuredBaseUrl || !loginToken,
+    "Set E2E_STAGING_BASE_URL and E2E_STAGING_LOGIN_TOKEN to run the opt-in HTTPS staging smoke test.",
+  );
   const baseURL = getStagingBaseUrl(configuredBaseUrl!);
   const context = await browser.newContext({
     baseURL,
