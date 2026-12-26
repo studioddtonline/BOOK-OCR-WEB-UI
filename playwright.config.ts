@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { createOcrDatabase } from "./src/test-support/ocr-database.js";
 import { LoginTokenStore } from "./src/auth/token-store.js";
 
