@@ -19,10 +19,13 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
-const exitCode = await new Promise((resolve, reject) => {
-  child.once("error", reject);
-  child.once("exit", (code, signal) => resolve(code ?? (signal ? 1 : 0)));
-});
-
-rmSync(fixtureDir, { recursive: true, force: true });
+let exitCode = 1;
+try {
+  exitCode = await new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code, signal) => resolve(code ?? (signal ? 1 : 0)));
+  });
+} finally {
+  rmSync(fixtureDir, { recursive: true, force: true });
+}
 process.exitCode = Number(exitCode);
