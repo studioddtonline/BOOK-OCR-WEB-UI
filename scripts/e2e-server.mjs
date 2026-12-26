@@ -11,7 +11,7 @@ if (!fixtureDir || !configPath) {
 }
 
 const port = 3187;
-const origin = `http://127.0.0.1:${port}`;
+const publicOrigin = "https://localhost:3188";
 const ocrDatabasePath = join(fixtureDir, "ocr.sqlite");
 const authDatabasePath = join(fixtureDir, "auth.sqlite");
 
@@ -24,8 +24,8 @@ writeFileSync(configPath, JSON.stringify({
   server: {
     host: "127.0.0.1",
     port,
-    publicBaseUrl: `${origin}/web/`,
-    cookieSecure: false,
+    publicBaseUrl: `${publicOrigin}/web/`,
+    cookieSecure: true,
   },
   database: { path: ocrDatabasePath, busyTimeoutMs: 500 },
   auth: { databasePath: authDatabasePath, sessionTtlSeconds: 43200 },
