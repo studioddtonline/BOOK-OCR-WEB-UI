@@ -93,7 +93,26 @@ test("E2E-02: successful SPA login redirect renders the authenticated search pag
   expect(sessionCookie?.path).toBe("/web/");
   expect(sessionCookie?.httpOnly).toBe(true);
   expect(sessionCookie?.sameSite).toBe("Lax");
-  expect(sessionCookie?.secure).toBe(false);
+  expect(sessionCookie?.secure).toBe(true);
+
+  const proxyBoundary = await page.evaluate(async () => {
+    const appResponse = await fetch("/web/_.data", {
+      headers: { Accept: "text/x-script" },
+    });
+    const appBody = await appResponse.text();
+    const fallbackResponse = await fetch("/web.data");
+    const fallbackBody = await fallbackResponse.text();
+    return {
+      appStatus: appResponse.status,
+      appBody,
+      fallbackStatus: fallbackResponse.status,
+      fallbackBody,
+    };
+  });
+  expect(proxyBoundary.appStatus).toBe(200);
+  expect(proxyBoundary.appBody).not.toContain("CADDY_FALLBACK");
+  expect(proxyBoundary.fallbackStatus).toBe(200);
+  expect(proxyBoundary.fallbackBody).toBe("CADDY_FALLBACK");
 
   await assertNoBrowserErrors();
 });
